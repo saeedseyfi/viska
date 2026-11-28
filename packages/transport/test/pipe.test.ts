@@ -7,6 +7,13 @@ function record(p: ReturnType<typeof memoryPipePair>[0]) {
   return r;
 }
 const tick = () => new Promise((r) => setTimeout(r, 5));
+async function until(ok: () => boolean, ms = 2000) {
+  const end = Date.now() + ms;
+  while (!ok()) {
+    if (Date.now() > end) throw new Error("timed out");
+    await tick();
+  }
+}
 
 describe("memory pipe", () => {
   test("delivers frames in order, then the close on both ends", async () => {
@@ -21,7 +28,7 @@ describe("memory pipe", () => {
     expect(rb.frames).toEqual(["one", new Uint8Array([2])]);
     expect(rb.closes).toEqual([[4000, "bye"]]);
     expect(ra.closes).toEqual([[4000, "bye"]]);
-    expect(a.closed && b.closed).toBe(true);
+    expect(a.send("x") || b.send("x")).toBe(false);
   });
 
   test("queues what arrives before listen", async () => {
@@ -62,7 +69,7 @@ describe("websocket pipe", () => {
     p.send("hi");
     p.send(new Uint8Array([7]));
     p.send("bye");
-    await new Promise((res) => setTimeout(res, 200));
+    await until(() => r.closes.length > 0);
     expect(r.frames).toEqual(["hi", new Uint8Array([7])]);
     expect(r.closes).toEqual([[4001, "done"]]);
     server.stop(true);
@@ -71,8 +78,8 @@ describe("websocket pipe", () => {
   test("a refused connection closes the pipe", async () => {
     const p = dialWebSocket("ws://127.0.0.1:1");
     const r = record(p);
-    await new Promise((res) => setTimeout(res, 300));
+    await until(() => r.closes.length > 0);
     expect(r.closes.length).toBe(1);
-    expect(p.closed).toBe(true);
+    expect(p.send("x")).toBe(false);
   });
 });

@@ -28,7 +28,7 @@ export class MemberState {
     this.save();
   }
 
-  /** Records a message id; false when it was accepted before. Keeps the last 7 days, at most 10,000 ids. */
+  /** Records a message id; false when it was accepted before. Keeps ids within MAX_PAST_MS, at most MAX_REMEMBERED_IDS. */
   firstTime(id: string, now = Date.now()): boolean {
     if (this.seen.has(id)) return false;
     this.seen.set(id, now);

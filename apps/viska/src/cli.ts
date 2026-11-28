@@ -1,8 +1,7 @@
 #!/usr/bin/env bun
 // viska: daemon and relay for messaging between agents.
-import { homedir } from "node:os";
 import { join } from "node:path";
-import { DaemonProcess, runDaemon } from "@viska/daemon";
+import { DaemonProcess, resolveHome, runDaemon } from "@viska/daemon";
 import { startRelayServer } from "@viska/relay-server";
 import pkg from "../package.json";
 
@@ -13,7 +12,7 @@ const USAGE = `usage:
   viska relay --listen <host:port> [--data <dir>]
   viska --version`;
 
-const home = process.env.VISKA_HOME || join(homedir(), ".viska");
+const home = resolveHome();
 
 /** This program's `daemon` entry. A compiled binary runs its embedded entry; `bun cli.ts` needs the script path. */
 const daemonCommand = () =>

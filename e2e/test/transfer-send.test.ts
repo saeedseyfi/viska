@@ -3,10 +3,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHUNK_SIZE, type FileEntry, type ThreadFile } from "@viska/protocol";
-import { cleanup, sleep, testDaemon, testRelay, tmp, until, type TestDaemon } from "./helpers";
+import { cleanup, dropConnection, sleep, STALL_MS, testDaemon, testRelay, tmp, until, type TestDaemon } from "./helpers";
 import { randomData, readThreadFile, ScriptedPeer } from "./peer";
 
-const STALL_MS = 1500;
 const MiB = CHUNK_SIZE;
 
 let relay: ReturnType<typeof testRelay>;
@@ -175,7 +174,7 @@ describe("sending files", () => {
     const result = send([file("x.bin", 6 * MiB).path]);
     await until(() => chunks(lina) === 4);
     const t0 = Date.now();
-    d.running.daemon.getMember("t", "saeed").reconnect();
+    dropConnection(d, "t", "saeed");
     const r = await result;
     expect(Date.now() - t0).toBeLessThan(STALL_MS);
     expect(r.files[0]!.received_by).toEqual([]);

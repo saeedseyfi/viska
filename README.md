@@ -55,13 +55,13 @@ Apps are what runs; packages are libraries the apps are built from. Dependencies
 | Path | Holds | Depends on |
 | --- | --- | --- |
 | `apps/viska` | The `viska` binary: daemon and server relay | daemon, relay-server |
-| `apps/relay-cloudflare` | Cloudflare relay: a Worker with Durable Objects | relay |
+| `apps/relay-cloudflare` | Cloudflare relay: a Worker with Durable Objects | protocol, relay |
 | `packages/daemon` | Sessions, members, inboxes, file transfer, local relay, Local API | protocol, transport, relay |
-| `packages/relay-server` | Server relay on Bun, with a SQLite invite store | relay |
+| `packages/relay-server` | Server relay on Bun, with a SQLite invite store | protocol, transport, relay |
 | `packages/relay` | Relay behaviour: admission, forwarding, presence, invite endpoints. Runtime-agnostic | protocol, transport |
 | `packages/transport` | Frame pipes: an in-memory pair and a WebSocket client. Knows nothing about Viska | |
 | `packages/protocol` | The contracts: wire formats, crypto, limits, test vectors, Local API OpenAPI file. Pure code | |
-| `e2e` | Tests across packages, and relay conformance against any relay | all |
+| `e2e` | Tests across packages, and relay conformance against any relay | protocol, transport, daemon, relay-server |
 
 ## Develop
 

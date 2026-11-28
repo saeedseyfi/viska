@@ -1,7 +1,5 @@
 // Two ends of an in-memory pipe, delivering asynchronously like a socket would.
-import { Inbound, type Frame, type Pipe, type PipeHandlers } from "./pipe";
-
-export const CLOSE_NORMAL = 1000;
+import { CLOSE_NORMAL, Inbound, type Frame, type Pipe, type PipeHandlers } from "./pipe";
 
 export function memoryPipePair(): [Pipe, Pipe] {
   const inbound = [new Inbound(), new Inbound()] as const;
@@ -12,9 +10,6 @@ export function memoryPipePair(): [Pipe, Pipe] {
   const end = (self: 0 | 1): Pipe => {
     const other = (1 - self) as 0 | 1;
     return {
-      get closed() {
-        return closed;
-      },
       send(f: Frame) {
         if (closed) return false;
         const copy = typeof f === "string" ? f : f.slice();

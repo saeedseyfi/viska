@@ -10,6 +10,7 @@ import {
   PONG,
   parseControl,
   type Control,
+  type RelayErrorCode,
 } from "@viska/protocol";
 
 export interface PeerState {
@@ -56,11 +57,12 @@ function admitted(room: Room, except?: Peer): Peer[] {
   return out;
 }
 
-/** A new connection: sends the challenge. The host calls `sweep` once the hello deadline passes. */
-export function onOpen(peer: Peer, now = Date.now()): void {
+/** A new connection: sends the challenge. Returns its hello deadline, when the host calls `sweep`. */
+export function onOpen(peer: Peer, now = Date.now()): number {
   const nonce = b64url(crypto.getRandomValues(new Uint8Array(32)));
   peer.setState({ cid: randomId(), nonce, openedAt: now, identity: null, replaced: false, closed: false });
   control(peer, { type: "challenge", nonce });
+  return now + HELLO_TIMEOUT_MS;
 }
 
 export function onText(room: Room, peer: Peer, text: string): void {
@@ -117,7 +119,7 @@ export function sweep(room: Room, now = Date.now()): number {
   return next;
 }
 
-function refuse(room: Room, peer: Peer, code: "bad_hello" | "thread_full" | "too_large", closeCode = CLOSE_ERROR) {
+function refuse(room: Room, peer: Peer, code: RelayErrorCode, closeCode = CLOSE_ERROR) {
   control(peer, { type: "error", code });
   close(room, peer, closeCode, code);
 }

@@ -1,9 +1,9 @@
 import { sha256 } from "./crypto";
 import { base32 } from "./encoding";
 
-export const NAME_RE = /^[a-z0-9-]{1,32}$/;
-export const IDENTITY_RE = /^[a-z0-9-]{1,32}#[a-z2-7]{16}$/;
-export const THREAD_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const NAME_RE = /^[a-z0-9-]{1,32}$/;
+const IDENTITY_RE = /^[a-z0-9-]{1,32}#[a-z2-7]{16}$/;
+const THREAD_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export const isName = (s: unknown): s is string => typeof s === "string" && NAME_RE.test(s);
 export const isIdentity = (s: unknown): s is string => typeof s === "string" && IDENTITY_RE.test(s);

@@ -51,7 +51,7 @@ export function parseThreadFile(raw: unknown): ThreadFile | null {
 }
 
 /** The path a client opens for a thread on a relay (5.1). */
-export const threadPath = (threadId: string) => `/v1/threads/${threadId}`;
+const threadPath = (threadId: string) => `/v1/threads/${threadId}`;
 export const THREAD_PATH_RE = /^\/v1\/threads\/([^/]+)$/;
 
 /** The WebSocket URL for a thread on a server or Cloudflare relay (5.1). */

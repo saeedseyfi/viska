@@ -3,10 +3,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { generateKeypair, identityOf, makeHello, parseControl, type Control } from "@viska/protocol";
-import { cleanup, sleep, testDaemon, testRelay, tmp, until } from "./helpers";
+import { generateKeypair, HELLO_TIMEOUT_MS, identityOf, makeHello, MAX_FRAME, parseControl, threadSocketUrl, type Control } from "@viska/protocol";
+import { cleanup, memberPath as M, sleep, testDaemon, testRelay, tmp, until } from "./helpers";
 
-const M = (t: string, h: string, leaf = "") => `/v1/threads/${t}/members/${h}${leaf ? "/" + leaf : ""}`;
 const THREAD = crypto.randomUUID();
 
 const targets: [string, () => { url: string; stop(): Promise<void> }][] = [
@@ -23,7 +22,7 @@ if (process.env.VISKA_TEST_RELAY) targets.push(["VISKA_TEST_RELAY", () => ({ url
 function rawClient(url: string, thread: string, handle: string, hello = true) {
   const kp = generateKeypair();
   const identity = identityOf(handle, kp.publicKey);
-  const ws = new WebSocket(url.replace(/^http/, "ws") + `/v1/threads/${thread}`);
+  const ws = new WebSocket(threadSocketUrl(url, thread));
   ws.binaryType = "arraybuffer";
   const c = { ws, identity, controls: [] as Control[], texts: [] as string[], frames: [] as Uint8Array[], closed: false };
   ws.onmessage = (e) => {
@@ -65,7 +64,7 @@ for (const [name, make] of targets) {
       await until(() => bad.closed);
       expect(of(bad, "error")).toEqual([{ type: "error", code: "bad_hello" }]);
 
-      a.ws.send(new Uint8Array(1_179_649));
+      a.ws.send(new Uint8Array(MAX_FRAME + 1));
       await until(() => a.closed);
       expect(of(a, "error")).toEqual([{ type: "error", code: "too_large" }]);
       await until(() => of(b, "left").length === 1);
@@ -77,8 +76,10 @@ for (const [name, make] of targets) {
     const skipTimeout = name !== "server relay" && process.env.VISKA_TEST_SKIP_HELLO_TIMEOUT === "1";
     test.skipIf(skipTimeout)("a connection without a hello is closed after 10 s", async () => {
       const s = rawClient(relay.url, crypto.randomUUID(), "s", false);
-      await sleep(10_500);
-      await until(() => s.closed, 3000);
+      await until(() => of(s, "challenge").length === 1);
+      await sleep(HELLO_TIMEOUT_MS - 1000);
+      expect(s.closed).toBe(false);
+      await until(() => s.closed, 4000);
     }, 20_000);
 
     test("daemons: invite, text, files", async () => {

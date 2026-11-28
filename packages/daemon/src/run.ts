@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { createHandler } from "./api/routes";
 import { Daemon, type DaemonOptions } from "./daemon";
 import { Layout } from "./state/layout";
-import { acquireLock } from "./state/lock";
+import { acquireLock, releaseLock } from "./state/lock";
 
 export interface RunningDaemon {
   daemon: Daemon;
@@ -36,7 +36,7 @@ export function startDaemon(opts: DaemonOptions): RunningDaemon {
       daemon.stop();
       await server.stop(true);
       rmSync(socket, { force: true });
-      rmSync(lock, { force: true });
+      releaseLock(lock);
       daemon.log("stopped");
     },
   };

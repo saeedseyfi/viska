@@ -82,8 +82,9 @@ export class ThreadRoom extends DurableObject<Env> {
     const threadId = req.headers.get(THREAD_HEADER)!;
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server!, [threadId]);
-    onOpen(this.peer(server!));
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(sweep(this.room(threadId)));
+    const deadline = onOpen(this.peer(server!));
+    const alarm = await this.ctx.storage.getAlarm();
+    if (alarm === null || alarm > deadline) await this.ctx.storage.setAlarm(deadline);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -112,7 +113,10 @@ export class ThreadRoom extends DurableObject<Env> {
   }
 }
 
-/** One invite: sealed data the relay cannot open, with a use count and an expiry. */
+/**
+ * One invite: sealed data the relay cannot open, with a use count and an expiry.
+ * One object per invite, so this relay sets no cap on stored invites (the protocol allows one).
+ */
 export class InviteBox extends DurableObject<Env> {
   async insert(r: InviteRecord): Promise<boolean> {
     await this.ctx.storage.put("invite", r);

@@ -60,6 +60,9 @@ export class Session {
   private admitted = false;
   private running = false;
   private backoff = RECONNECT_MIN_MS;
+  private reconnectTimer?: ReturnType<typeof setTimeout>;
+  /** The next reconnect skips the backoff. */
+  private reconnectNow = false;
   private pending: Pending[] = [];
   private timers = new Set<ReturnType<typeof setTimeout>>();
   private pingTimer?: ReturnType<typeof setInterval>;
@@ -94,10 +97,17 @@ export class Session {
     }
   }
 
-  /** Drops the connection; the session reconnects at once. */
+  /** Drops the connection, or ends a backoff wait; the session reconnects at once. */
   drop(): void {
+    if (!this.running) return;
     this.backoff = RECONNECT_MIN_MS;
-    this.pipe?.close();
+    this.reconnectNow = true;
+    if (this.pipe) return this.pipe.close();
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.timers.delete(this.reconnectTimer);
+    }
+    this.scheduleReconnect();
   }
 
   /**
@@ -254,8 +264,12 @@ export class Session {
 
   private scheduleReconnect() {
     if (!this.running) return;
-    const wait = this.backoff;
+    const wait = this.reconnectNow ? 0 : this.backoff;
+    this.reconnectNow = false;
     this.backoff = Math.min(this.backoff * 2, RECONNECT_MAX_MS);
-    this.later(() => this.connect(), wait);
+    this.reconnectTimer = this.later(() => {
+      this.reconnectTimer = undefined;
+      this.connect();
+    }, wait);
   }
 }

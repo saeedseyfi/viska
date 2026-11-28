@@ -2,6 +2,7 @@
 // (6.4), keeps the inbox, and sends text and files.
 import {
   fromB64url,
+  MAX_TEXT,
   newHeader,
   openMessage,
   sealMessage,
@@ -9,9 +10,12 @@ import {
   type Header,
   type Keypair,
   type Message,
+  type MessageOf,
   type Sender,
   type ThreadFile,
+  utf8,
 } from "@viska/protocol";
+import { DaemonError } from "./errors";
 import { Inbox, type InboxItem } from "./inbox";
 import { Session, type Dialer } from "./session";
 import { ensureDir, remove } from "./state/files";
@@ -32,8 +36,10 @@ export interface MemberContext {
 
 export interface SendResult {
   id: string;
-  delivered_to: string[];
-  files?: { name: string; size: number; received_by: string[] }[];
+  /** The members the relay passed the message to. */
+  deliveredTo: string[];
+  /** With files: who received each file whole. */
+  files?: { name: string; size: number; receivedBy: string[] }[];
 }
 
 export class Member {
@@ -62,7 +68,6 @@ export class Member {
       {
         ack: (file, received, error) => void this.post({ type: "ack", body: { file, received, ...(error && { error }) } }),
         complete: (msg, files) => {
-          if (msg.header.type !== "files") return;
           const h = msg.header;
           this.inbox.add({ kind: "message", id: h.id, from: h.from, sent_at: h.sent_at, text: h.body.text, files });
         },
@@ -134,10 +139,13 @@ export class Member {
 
   /** Sends text, files or both. Returns after the delivery report and, with files, after the transfer. */
   async send(msg: { text?: string; files?: string[]; timeoutMs: number }): Promise<SendResult> {
+    if (msg.text === undefined && msg.files === undefined) throw new DaemonError("bad_request", "text: needs text, files or both");
+    if (msg.text !== undefined && utf8(msg.text).length > MAX_TEXT) throw new DaemonError("too_large", `text: over ${MAX_TEXT} bytes`);
+    if (msg.files !== undefined && msg.files.length === 0) throw new DaemonError("bad_request", "files: empty");
     const text = msg.text ?? "";
     if (!msg.files) {
       const h = this.header({ type: "text", body: { text } });
-      return { id: h.id, delivered_to: await this.session.send(this.seal(h), msg.timeoutMs) };
+      return { id: h.id, deliveredTo: await this.session.send(this.seal(h), msg.timeoutMs) };
     }
     const files = prepareFiles(msg.files);
     const h = this.header({ type: "files", body: { text, files: files.map((f) => f.entry) } });
@@ -157,8 +165,8 @@ export class Member {
     const receivedBy = out.receivedBy();
     return {
       id: h.id,
-      delivered_to: to,
-      files: files.map((f, i) => ({ name: f.entry.name ?? "", size: f.entry.size, received_by: receivedBy[i]! })),
+      deliveredTo: to,
+      files: files.map((f, i) => ({ name: f.entry.name ?? "", size: f.entry.size, receivedBy: receivedBy[i]! })),
     };
   }
 
@@ -194,9 +202,9 @@ export class Member {
       case "text":
         return void this.inbox.add({ kind: "message", id: h.id, from: h.from, sent_at: h.sent_at, text: h.body.text });
       case "files":
-        return this.incoming.start(msg);
+        return this.incoming.start(msg as MessageOf<"files">);
       case "chunk":
-        return this.incoming.chunk(msg);
+        return this.incoming.chunk(msg as MessageOf<"chunk">);
       case "ack":
         for (const o of this.outgoing) o.onAck(h.from, h.body.file, h.body.received, h.body.error);
     }

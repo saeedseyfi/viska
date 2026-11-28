@@ -1,9 +1,12 @@
 // Receiving the files of messages (protocol section 7): chunks written at their offsets, acks after each,
 // hashes checked, and partial files deleted when a transfer fails.
-import { closeSync, constants, mkdirSync, openSync, renameSync, rmSync } from "node:fs";
+import { closeSync, constants, openSync, renameSync } from "node:fs";
 import { join } from "node:path";
-import { ACK_ERRORS, hex, sha256Hasher, TRANSFER_STALL_MS, type AckError, type FileEntry, type Message } from "@viska/protocol";
+import { ACK_ERRORS, hex, sha256Hasher, TRANSFER_STALL_MS, type AckError, type FileEntry, type MessageOf } from "@viska/protocol";
+import { ensureDir, remove } from "../state/files";
 import { writeFully } from "./files";
+
+type FilesMessage = MessageOf<"files">;
 
 /** Why an incoming transfer failed: an error the receiver acknowledges to the sender, or the sender or connection going away. */
 export type FailReason = AckError | "sender_left" | "connection_lost";
@@ -18,8 +21,8 @@ export interface ReceivedFile {
 export interface IncomingEvents {
   ack(file: string, received: number, error?: AckError): void;
   /** Every file of the message arrived and checked out. */
-  complete(msg: Message, files: ReceivedFile[]): void;
-  failed(msg: Message, reason: FailReason): void;
+  complete(msg: FilesMessage, files: ReceivedFile[]): void;
+  failed(msg: FilesMessage, reason: FailReason): void;
   log(msg: string): void;
 }
 
@@ -34,7 +37,7 @@ interface FileState {
 }
 
 interface Transfer {
-  msg: Message;
+  msg: FilesMessage;
   files: Map<string, FileState>;
   lastChunk: number;
 }
@@ -58,11 +61,10 @@ export class IncomingFiles {
     this.stallTimer = setInterval(() => this.checkStalled(), 1000);
   }
 
-  start(msg: Message) {
-    if (msg.header.type !== "files") return;
+  start(msg: FilesMessage) {
     const t: Transfer = { msg, files: new Map(), lastChunk: Date.now() };
     try {
-      mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+      ensureDir(this.dir);
       for (const e of msg.header.body.files) {
         const final = join(this.dir, e.id);
         const part = `${final}.part`;
@@ -78,8 +80,7 @@ export class IncomingFiles {
     this.maybeComplete(t);
   }
 
-  chunk(msg: Message) {
-    if (msg.header.type !== "chunk") return;
+  chunk(msg: MessageOf<"chunk">) {
     const { file, offset } = msg.header.body;
     const t = [...this.transfers.values()].find((x) => x.files.has(file));
     // Accept a chunk only from the sender of the files message that lists the file.
@@ -125,10 +126,10 @@ export class IncomingFiles {
     }));
   }
 
-  /** Stops without reporting; the member is leaving and its folder goes with it. */
+  /** Stops without reporting and deletes the files of unfinished transfers, which cannot resume. */
   close() {
     clearInterval(this.stallTimer);
-    for (const t of this.transfers.values()) for (const f of t.files.values()) closeFile(f);
+    for (const t of this.transfers.values()) discard(t);
     this.transfers.clear();
   }
 
@@ -153,7 +154,6 @@ export class IncomingFiles {
   private maybeComplete(t: Transfer) {
     if (![...t.files.values()].every((f) => f.done)) return;
     this.transfers.delete(t.msg.header.id);
-    if (t.msg.header.type !== "files") return;
     this.events.complete(
       t.msg,
       t.msg.header.body.files.map((e) => ({
@@ -172,18 +172,24 @@ export class IncomingFiles {
   private fail(t: Transfer, reason: FailReason, file?: FileState) {
     this.transfers.delete(t.msg.header.id);
     const ackError = ACK_ERRORS.find((e) => e === reason);
-    for (const f of t.files.values()) {
-      if (ackError && (file ? f === file : !f.done)) this.events.ack(f.entry.id, f.received, ackError);
-      closeFile(f);
-      rmSync(f.part, { force: true });
-      rmSync(f.final, { force: true });
-    }
+    if (ackError)
+      for (const f of t.files.values()) if (file ? f === file : !f.done) this.events.ack(f.entry.id, f.received, ackError);
+    discard(t);
     this.events.failed(t.msg, reason);
   }
 
   private checkStalled() {
     const now = Date.now();
     for (const t of [...this.transfers.values()]) if (now - t.lastChunk > this.stallMs) this.fail(t, "stalled");
+  }
+}
+
+/** Closes a transfer's files and deletes them, finished or not. */
+function discard(t: Transfer) {
+  for (const f of t.files.values()) {
+    closeFile(f);
+    remove(f.part);
+    remove(f.final);
   }
 }
 

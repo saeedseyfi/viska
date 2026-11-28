@@ -3,6 +3,7 @@ import { open, seal } from "./crypto";
 import { b64url, fromB64url, fromUtf8, utf8 } from "./encoding";
 import { identityMatchesKey, isIdentity } from "./identity";
 import { INVITE_EXPIRES_IN, INVITE_USES, MAX_INVITE_DATA, VERSION } from "./limits";
+import { ID_PATTERN } from "./message";
 import { normalizeRelay, parseThreadFile, type ThreadFile } from "./thread";
 
 // ---- Content (8.1) ----
@@ -39,7 +40,7 @@ export function openInvite(secret: Uint8Array, data: Uint8Array): InvitePlaintex
 
 export const INVITES_PATH = "/v1/invites";
 export const invitePath = (id: string) => `${INVITES_PATH}/${id}`;
-export const INVITE_PATH_RE = /^\/v1\/invites\/([A-Za-z0-9_-]{22})$/;
+export const INVITE_PATH_RE = new RegExp(`^${INVITES_PATH}/(${ID_PATTERN})$`);
 
 /** Body of POST /v1/invites. */
 export interface CreateInviteRequest {
@@ -87,7 +88,7 @@ export function inviteLink(relay: string, inviteId: string, secret: Uint8Array):
 }
 
 export function parseInviteLink(link: string): { relay: string; id: string; secret: Uint8Array } | null {
-  const m = /^(https?:\/\/[^/#?]+)\/v1\/invites\/([A-Za-z0-9_-]{22})#([A-Za-z0-9_-]{43})$/.exec(link);
+  const m = new RegExp(`^(https?://[^/#?]+)${INVITES_PATH}/(${ID_PATTERN})#([A-Za-z0-9_-]{43})$`).exec(link);
   if (!m) return null;
   const relay = normalizeRelay(m[1]);
   if (!relay || relay === "local") return null;

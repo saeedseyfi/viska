@@ -1,7 +1,8 @@
 // The client end of a pipe over a WebSocket (RFC 6455), with the runtime's standard WebSocket.
-import { Inbound, type Frame, type Pipe, type PipeHandlers } from "./pipe";
+import { CLOSE_NORMAL, Inbound, type Frame, type Pipe, type PipeHandlers } from "./pipe";
 
-export const CLOSE_ABNORMAL = 1006;
+/** Reported, never sent: the connection ended without a close frame (RFC 6455, 7.4.1). */
+const CLOSE_ABNORMAL = 1006;
 
 export function dialWebSocket(url: string): Pipe {
   const ws = new WebSocket(url);
@@ -28,9 +29,6 @@ export function dialWebSocket(url: string): Pipe {
   });
 
   return {
-    get closed() {
-      return closed;
-    },
     send(f) {
       if (closed) return false;
       if (ws.readyState === WebSocket.CONNECTING) pending.push(f);
@@ -38,7 +36,7 @@ export function dialWebSocket(url: string): Pipe {
       else return false;
       return true;
     },
-    close(code = 1000, reason = "") {
+    close(code = CLOSE_NORMAL, reason = "") {
       if (closed) return;
       ws.close(code, reason);
       finish(code, reason);

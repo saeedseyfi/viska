@@ -1,9 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanup, testDaemon, testRelay, tmp, until } from "./helpers";
+import { cleanup, memberPath as M, testDaemon, testRelay, tmp, until } from "./helpers";
 
-const M = (t: string, h: string, leaf = "") => `/v1/threads/${t}/members/${h}${leaf ? "/" + leaf : ""}`;
 
 describe("across machines through a server relay", () => {
   const relay = testRelay();
@@ -120,22 +119,25 @@ describe("reconnecting", () => {
     const port = relay1.server.port;
     const d1 = testDaemon();
     const d2 = testDaemon();
-    const url = relay1.url;
-    await d1.api.post("/v1/threads", { name: "t", relay: url, handle: "a" });
-    const inv = await d1.api.post("/v1/threads/t/invites", { handle: "a" });
-    await d2.api.post("/v1/threads", { invite: inv.body.link, handle: "b" });
-    await until(async () => (await d1.api.get(M("t", "a"))).body.present.length === 1);
+    let relay2: ReturnType<typeof testRelay> | undefined;
+    try {
+      await d1.api.post("/v1/threads", { name: "t", relay: relay1.url, handle: "a" });
+      const inv = await d1.api.post("/v1/threads/t/invites", { handle: "a" });
+      await d2.api.post("/v1/threads", { invite: inv.body.link, handle: "b" });
+      await until(async () => (await d1.api.get(M("t", "a"))).body.present.length === 1);
 
-    await relay1.stop();
-    await until(async () => (await d1.api.get(M("t", "a"))).body.connected === false);
-    const relay2 = testRelay(port);
-    await until(async () => (await d1.api.get(M("t", "a"))).body.present.length === 1, 10_000);
-    const s = await d2.api.post(M("t", "b", "messages"), { text: "back" });
-    expect(s.body.delivered_to.length).toBe(1);
-
-    await d1.stop();
-    await d2.stop();
-    await relay2.stop();
-    cleanup(d1.home, d2.home, relay1.dir, relay2.dir);
+      await relay1.stop();
+      await until(async () => (await d1.api.get(M("t", "a"))).body.connected === false);
+      relay2 = testRelay(port);
+      await until(async () => (await d1.api.get(M("t", "a"))).body.present.length === 1, 10_000);
+      const s = await d2.api.post(M("t", "b", "messages"), { text: "back" });
+      expect(s.body.delivered_to.length).toBe(1);
+    } finally {
+      await d1.stop();
+      await d2.stop();
+      await relay1.stop();
+      await relay2?.stop();
+      cleanup(d1.home, d2.home, relay1.dir, ...(relay2 ? [relay2.dir] : []));
+    }
   }, 20_000);
 });

@@ -1,7 +1,8 @@
 // The Local API (local-api.yaml): HTTP with JSON on the daemon's Unix socket.
-import { INVITE_EXPIRES_IN, INVITE_USES, MAX_TEXT, utf8 } from "@viska/protocol";
-import type { Daemon } from "../daemon";
+import { INVITE_EXPIRES_IN, INVITE_USES } from "@viska/protocol";
+import type { Daemon, Joined } from "../daemon";
 import { DaemonError, type ErrorCode } from "../errors";
+import type { Member, SendResult } from "../member";
 import { buildGuide, OPENAPI } from "./guide";
 import { checkBody, checkName, onlyQuery, parseObject, queryInt } from "./validate";
 
@@ -19,11 +20,25 @@ export const STATUS: Record<ErrorCode, number> = {
   relay_unreachable: 503,
 };
 
+/** Inbox reads: the most items per read. */
+export const INBOX_LIMIT = { min: 1, max: 1000, default: 100 };
+/** Sends: seconds to wait for a relay connection, by default. */
+export const SEND_TIMEOUT = 30;
+
 /** The longest a timer can wait; longer waits are capped to it. */
 const MAX_WAIT_MS = 2_147_483_647;
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const noContent = () => new Response(null, { status: 204 });
+
+// The JSON shapes of local-api.yaml.
+const memberRef = (m: Member) => ({ handle: m.handle, identity: m.identity });
+const joined = (j: Joined) => ({ name: j.thread.name, relay: j.thread.relay, member: memberRef(j.member) });
+const sendResult = (r: SendResult) => ({
+  id: r.id,
+  delivered_to: r.deliveredTo,
+  ...(r.files && { files: r.files.map((f) => ({ name: f.name, size: f.size, received_by: f.receivedBy })) }),
+});
 
 type Handler = (req: Request, url: URL, p: { thread?: string; handle?: string }) => Promise<Response> | Response;
 
@@ -34,7 +49,18 @@ export function createHandler(daemon: Daemon) {
   const routes: [string, string, Handler][] = [
     ["GET", "/", () => new Response(guide, { headers: { "content-type": "text/plain; charset=utf-8" } })],
     ["GET", "/v1/openapi.json", () => json(200, OPENAPI)],
-    ["GET", "/v1/threads", () => json(200, { threads: daemon.listThreads() })],
+    [
+      "GET",
+      "/v1/threads",
+      () =>
+        json(200, {
+          threads: daemon.listThreads().map(({ thread, members }) => ({
+            name: thread.name,
+            relay: thread.relay,
+            members: members.map((m) => ({ ...memberRef(m), connected: m.connected })),
+          })),
+        }),
+    ],
     [
       "POST",
       "/v1/threads",
@@ -46,14 +72,14 @@ export function createHandler(daemon: Daemon) {
             handle: { type: "string", required: true, name: true },
             name: { type: "string", name: true },
           });
-          return json(201, await daemon.joinFromInvite(j.invite, j.handle, j.name));
+          return json(201, joined(await daemon.joinFromInvite(j.invite, j.handle, j.name)));
         }
         const c = checkBody(b, {
           name: { type: "string", required: true, name: true },
           relay: { type: "string", required: true },
           handle: { type: "string", required: true, name: true },
         });
-        return json(201, daemon.createThread(c.name, c.relay, c.handle));
+        return json(201, joined(daemon.createThread(c.name, c.relay, c.handle)));
       },
     ],
     ["DELETE", "/v1/threads/{thread}", (_r, _u, p) => (daemon.removeThread(p.thread!), noContent())],
@@ -66,7 +92,8 @@ export function createHandler(daemon: Daemon) {
           uses: { type: "integer", min: INVITE_USES.min, max: INVITE_USES.max },
           expires_in: { type: "integer", min: INVITE_EXPIRES_IN.min, max: INVITE_EXPIRES_IN.max },
         });
-        return json(201, await daemon.createInvite(p.thread!, b.handle, b.uses ?? INVITE_USES.default, b.expires_in ?? INVITE_EXPIRES_IN.default));
+        const i = await daemon.createInvite(p.thread!, b.handle, b.uses ?? INVITE_USES.default, b.expires_in ?? INVITE_EXPIRES_IN.default);
+        return json(201, { link: i.link, expires_at: i.expiresAt });
       },
     ],
     [
@@ -74,7 +101,7 @@ export function createHandler(daemon: Daemon) {
       "/v1/threads/{thread}/members",
       async (req, _u, p) => {
         const b = checkBody(parseObject(await req.text()), { handle: { type: "string", required: true, name: true } });
-        return json(201, daemon.join(p.thread!, b.handle));
+        return json(201, memberRef(daemon.join(p.thread!, b.handle)));
       },
     ],
     [
@@ -82,7 +109,7 @@ export function createHandler(daemon: Daemon) {
       "/v1/threads/{thread}/members/{handle}",
       (_r, _u, p) => {
         const m = member(p);
-        return json(200, { handle: m.handle, identity: m.identity, connected: m.connected, present: [...m.present].sort() });
+        return json(200, { ...memberRef(m), connected: m.connected, present: [...m.present].sort() });
       },
     ],
     ["DELETE", "/v1/threads/{thread}/members/{handle}", (_r, _u, p) => (daemon.leave(p.thread!, p.handle!), noContent())],
@@ -96,10 +123,7 @@ export function createHandler(daemon: Daemon) {
           files: { type: "string[]" },
           timeout: { type: "integer", min: 1 },
         });
-        if (b.text === undefined && b.files === undefined) throw new DaemonError("bad_request", "text: needs text, files or both");
-        if (b.text !== undefined && utf8(b.text).length > MAX_TEXT) throw new DaemonError("too_large", `text: over ${MAX_TEXT} bytes`);
-        if (b.files !== undefined && b.files.length === 0) throw new DaemonError("bad_request", "files: empty");
-        return json(200, await m.send({ text: b.text, files: b.files, timeoutMs: Math.min((b.timeout ?? 30) * 1000, MAX_WAIT_MS) }));
+        return json(200, sendResult(await m.send({ text: b.text, files: b.files, timeoutMs: Math.min((b.timeout ?? SEND_TIMEOUT) * 1000, MAX_WAIT_MS) })));
       },
     ],
     [
@@ -111,13 +135,14 @@ export function createHandler(daemon: Daemon) {
         const waitMs =
           w === "forever" ? Infinity : w === null ? 0 : Math.min(queryInt(url, "wait", 1, Number.MAX_SAFE_INTEGER)! * 1000, MAX_WAIT_MS);
         const after = queryInt(url, "after", 0, Number.MAX_SAFE_INTEGER);
-        const limit = queryInt(url, "limit", 1, 1000) ?? 100;
+        const limit = queryInt(url, "limit", INBOX_LIMIT.min, INBOX_LIMIT.max) ?? INBOX_LIMIT.default;
         return json(200, { items: await member(p).read({ after, limit, waitMs, signal: req.signal }) });
       },
     ],
     ["GET", "/v1/threads/{thread}/members/{handle}/transfers", (_r, _u, p) => json(200, { transfers: member(p).transfers() })],
   ];
 
+  const endpoints = routes.map(([method, path]) => `${method} ${path}`);
   const compiled = routes.map(([method, path, handler]) => ({
     method,
     re: new RegExp("^" + path.replace(/\{(\w+)\}/g, "(?<$1>[^/]+)") + "$"),
@@ -139,7 +164,7 @@ export function createHandler(daemon: Daemon) {
     return hit.r.handler(req, url, params);
   }
 
-  return async (req: Request): Promise<Response> => {
+  const handle = async (req: Request): Promise<Response> => {
     try {
       return await route(req);
     } catch (e) {
@@ -148,4 +173,6 @@ export function createHandler(daemon: Daemon) {
       return json(500, { error: { code: "internal", message: String((e as Error).message ?? e) } });
     }
   };
+  /** `endpoints` lists "METHOD /path" of every route, for the contract test. */
+  return Object.assign(handle, { endpoints });
 }

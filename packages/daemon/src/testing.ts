@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalApiClient } from "./api/client";
 import { startDaemon, type RunningDaemon } from "./run";
+import { Layout } from "./state/layout";
+
+export { Layout };
 
 export const tmp = (prefix: string) => mkdtempSync(join(tmpdir(), prefix));
 
@@ -35,6 +38,12 @@ export function testDaemon(home = tmp("viska-d-"), extra: Partial<Parameters<typ
   d.api = new LocalApiClient(d.running.socket);
   return d;
 }
+
+/** The Local API path of a member, or of one of its endpoints. */
+export const memberPath = (thread: string, handle: string, leaf = "") => `/v1/threads/${thread}/members/${handle}${leaf ? "/" + leaf : ""}`;
+
+/** Drops a member's relay connection; it reconnects at once. */
+export const dropConnection = (d: TestDaemon, thread: string, handle: string) => d.running.daemon.getMember(thread, handle).reconnect();
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

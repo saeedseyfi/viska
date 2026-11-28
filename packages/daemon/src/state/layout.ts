@@ -1,7 +1,12 @@
 // Where each piece of the daemon's state lives under its home folder (system design: local state).
 import { chmodSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
+import { HOME_DIR, HOME_ENV, SOCKET_FILE } from "@viska/protocol";
 import { ensureDir, listDir } from "./files";
+
+/** The daemon's home folder: $VISKA_HOME, else ~/.viska. */
+export const resolveHome = (env = process.env) => env[HOME_ENV] || join(homedir(), HOME_DIR);
 
 export class Layout {
   readonly key: string;
@@ -15,7 +20,7 @@ export class Layout {
   constructor(readonly home: string) {
     this.key = join(home, "key.json");
     this.known = join(home, "known.json");
-    this.socket = join(home, "viska.sock");
+    this.socket = join(home, SOCKET_FILE);
     this.lock = join(home, "daemon.lock");
     this.log = join(home, "daemon.log");
     this.threads = join(home, "threads");

@@ -2,6 +2,9 @@
 
 export type Frame = string | Uint8Array;
 
+/** The close code for an orderly end (RFC 6455, 7.4.1). */
+export const CLOSE_NORMAL = 1000;
+
 export interface PipeHandlers {
   frame(f: Frame): void;
   /** Called once, on both ends, whichever end closed or failed. */
@@ -15,7 +18,6 @@ export interface Pipe {
   close(code?: number, reason?: string): void;
   /** Sets the handlers. What arrived before is delivered then, in order. */
   listen(h: PipeHandlers): void;
-  readonly closed: boolean;
 }
 
 /** Collects events until handlers are set, then passes them on. */
@@ -38,10 +40,6 @@ export class Inbound {
     if (this.ended) return;
     this.ended = true;
     this.push(["close", code, reason]);
-  }
-
-  get done() {
-    return this.ended;
   }
 
   private push(e: ["frame", Frame] | ["close", number, string]) {

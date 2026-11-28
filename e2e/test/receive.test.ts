@@ -1,9 +1,8 @@
 // Receiving messages: the stateful checks of section 6.4, presence, and resending after a drop (6.5).
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { b64url, generateKeypair, nowRfc3339, sealMessage, type ThreadFile } from "@viska/protocol";
-import { cleanup, sleep, testDaemon, testRelay, until, type TestDaemon } from "./helpers";
+import { cleanup, Layout, sleep, testDaemon, testRelay, until, type TestDaemon } from "./helpers";
 import { readDaemonKey, readThreadFile, ScriptedPeer } from "./peer";
 
 describe("receive checks", () => {
@@ -17,7 +16,7 @@ describe("receive checks", () => {
     ((await d.api.get("/v1/threads/t/members/lina/inbox?after=0")).body.items as any[]).filter((i) => i.kind === "message");
   const known = (): Record<string, string> => {
     try {
-      return JSON.parse(readFileSync(join(d.home, "known.json"), "utf8"));
+      return JSON.parse(readFileSync(new Layout(d.home).known, "utf8"));
     } catch {
       return {};
     }
@@ -60,7 +59,7 @@ describe("receive checks", () => {
     sam.close();
     await d.stop();
     // Record another key for sam's identity, as if an earlier sam had used it.
-    writeFileSync(join(d.home, "known.json"), JSON.stringify({ [sam.identity]: b64url(generateKeypair().publicKey) }));
+    writeFileSync(new Layout(d.home).known, JSON.stringify({ [sam.identity]: b64url(generateKeypair().publicKey) }));
     await d.restart();
     sam.connect();
     await until(async () => (await d.api.get("/v1/threads/t/members/lina")).body.present.includes(sam.identity));
@@ -104,37 +103,40 @@ describe("receive checks", () => {
 });
 
 describe("joining from an invite", () => {
-  test("records the inviter's key before connecting", async () => {
+  /** A relay and two daemons, stopped and deleted after `fn`. */
+  async function withTwo(fn: (relay: ReturnType<typeof testRelay>, d1: TestDaemon, d2: TestDaemon) => Promise<void>) {
     const relay = testRelay();
     const d1 = testDaemon();
     const d2 = testDaemon();
-    const saeed = (await d1.api.post("/v1/threads", { name: "t", relay: relay.url, handle: "saeed" })).body.member.identity;
-    const link = (await d1.api.post("/v1/threads/t/invites", { handle: "saeed" })).body.link;
-    await d2.api.post("/v1/threads", { invite: link, handle: "lina" });
-    const known = JSON.parse(readFileSync(join(d2.home, "known.json"), "utf8"));
-    expect(known[saeed]).toBe(b64url(readDaemonKey(d1.home).publicKey));
-    await d1.stop();
-    await d2.stop();
-    await relay.stop();
-    cleanup(d1.home, d2.home, relay.dir);
-  });
+    try {
+      await fn(relay, d1, d2);
+    } finally {
+      await d1.stop();
+      await d2.stop();
+      await relay.stop();
+      cleanup(d1.home, d2.home, relay.dir);
+    }
+  }
 
-  test("refuses an invite for a thread on another relay", async () => {
+  test("records the inviter's key before connecting", () =>
+    withTwo(async (relay, d1, d2) => {
+      const saeed = (await d1.api.post("/v1/threads", { name: "t", relay: relay.url, handle: "saeed" })).body.member.identity;
+      const link = (await d1.api.post("/v1/threads/t/invites", { handle: "saeed" })).body.link;
+      await d2.api.post("/v1/threads", { invite: link, handle: "lina" });
+      const known = JSON.parse(readFileSync(new Layout(d2.home).known, "utf8"));
+      expect(known[saeed]).toBe(b64url(readDaemonKey(d1.home).publicKey));
+    }));
+
+  test("refuses an invite for a thread on another relay", () =>
     // The relay in the link serves an invite whose thread names another relay.
-    const relay = testRelay();
-    const d1 = testDaemon();
-    const d2 = testDaemon();
-    await d1.api.post("/v1/threads", { name: "t", relay: relay.url, handle: "saeed" });
-    const link: string = (await d1.api.post("/v1/threads/t/invites", { handle: "saeed" })).body.link;
-    const elsewhere = link.replace("127.0.0.1", "localhost");
-    const r = await d2.api.post("/v1/threads", { invite: elsewhere, handle: "lina" });
-    expect(r.status).toBe(400);
-    expect(r.body.error.message).toContain("another relay");
-    await d1.stop();
-    await d2.stop();
-    await relay.stop();
-    cleanup(d1.home, d2.home, relay.dir);
-  });
+    withTwo(async (relay, d1, d2) => {
+      await d1.api.post("/v1/threads", { name: "t", relay: relay.url, handle: "saeed" });
+      const link: string = (await d1.api.post("/v1/threads/t/invites", { handle: "saeed" })).body.link;
+      const elsewhere = link.replace("127.0.0.1", "localhost");
+      const r = await d2.api.post("/v1/threads", { invite: elsewhere, handle: "lina" });
+      expect(r.status).toBe(400);
+      expect(r.body.error.message).toContain("another relay");
+    }));
 });
 
 describe("resending", () => {

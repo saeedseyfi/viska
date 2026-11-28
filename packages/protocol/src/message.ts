@@ -16,9 +16,11 @@ import {
 } from "./limits";
 
 const MSG_DOMAIN = utf8("viska-msg-v1\n");
-const ID_RE = /^[A-Za-z0-9_-]{22}$/;
+/** A message, file or invite id: 16 random bytes in base64url (3). */
+export const ID_PATTERN = "[A-Za-z0-9_-]{22}";
+const ID_RE = new RegExp(`^${ID_PATTERN}$`);
 
-export const MESSAGE_TYPES = ["text", "files", "chunk", "ack"] as const;
+const MESSAGE_TYPES = ["text", "files", "chunk", "ack"] as const;
 export const ACK_ERRORS = ["hash_mismatch", "storage", "stalled"] as const;
 export type AckError = (typeof ACK_ERRORS)[number];
 
@@ -50,8 +52,11 @@ export interface Message {
   payload: Uint8Array;
 }
 
+/** A message of one type. */
+export type MessageOf<T extends Body["type"]> = { header: Header & Extract<Body, { type: T }>; payload: Uint8Array };
+
 const isUint = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
-export function isId(s: unknown): s is string {
+function isId(s: unknown): s is string {
   if (typeof s !== "string" || !ID_RE.test(s)) return false;
   try {
     return fromB64url(s).length === 16;

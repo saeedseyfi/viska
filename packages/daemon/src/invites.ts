@@ -1,17 +1,23 @@
 // The daemon's side of the relay invite endpoints (8.2).
-import { b64url, fromB64url, INVITES_PATH, invitePath, type CreateInviteResponse, type RedeemInviteResponse } from "@viska/protocol";
+import {
+  b64url,
+  fromB64url,
+  INVITES_PATH,
+  invitePath,
+  type CreateInviteRequest,
+  type CreateInviteResponse,
+  type RedeemInviteResponse,
+} from "@viska/protocol";
 import { DaemonError } from "./errors";
 
 const TIMEOUT_MS = 15_000;
 
 export class InviteClient {
-  constructor(private fetchFn: typeof fetch = fetch) {}
-
   async create(relay: string, data: Uint8Array, uses: number, expiresIn: number): Promise<CreateInviteResponse> {
     const res = await this.call(`${relay}${INVITES_PATH}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ data: b64url(data), uses, expires_in: expiresIn }),
+      body: JSON.stringify({ data: b64url(data), uses, expires_in: expiresIn } satisfies CreateInviteRequest),
     });
     if (res.status !== 201) throw new DaemonError("relay_unreachable", `the relay answered ${res.status}`);
     return (await res.json()) as CreateInviteResponse;
@@ -31,7 +37,7 @@ export class InviteClient {
 
   private async call(url: string, init: RequestInit): Promise<Response> {
     try {
-      return await this.fetchFn(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      return await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch (e) {
       throw new DaemonError("relay_unreachable", `cannot reach the relay: ${(e as Error).message}`);
     }

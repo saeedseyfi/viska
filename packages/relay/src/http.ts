@@ -5,11 +5,13 @@ import {
   INVITES_PATH,
   inviteInstructions,
   isThreadId,
+  newId,
   nowRfc3339,
   parseCreateInvite,
   THREAD_PATH_RE,
   type CreateInviteResponse,
   type RedeemInviteResponse,
+  VERSION,
 } from "@viska/protocol";
 
 export interface InviteRecord {
@@ -53,7 +55,7 @@ export async function handleRequest(req: Request, invites: InviteStore, now = Da
     if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") return error(426, "upgrade_required");
     return { threadId: t[1] };
   }
-  if (url.pathname === "/" && req.method === "GET") return text("Viska relay, protocol v1\n");
+  if (url.pathname === "/" && req.method === "GET") return text(`Viska relay, protocol v${VERSION}\n`);
   if (url.pathname === INVITES_PATH && req.method === "POST") {
     let body: unknown;
     try {
@@ -63,7 +65,7 @@ export async function handleRequest(req: Request, invites: InviteStore, now = Da
     }
     const p = parseCreateInvite(body);
     if (!p) return error(400, "bad_request");
-    const id = b64url(crypto.getRandomValues(new Uint8Array(16)));
+    const id = newId();
     const expiresAt = now + p.expiresIn * 1000;
     if (!(await invites.insert(id, { data: p.data, uses: p.uses, expiresAt }))) return error(429, "too_many_invites");
     return json(201, { id, expires_at: nowRfc3339(expiresAt) } satisfies CreateInviteResponse);

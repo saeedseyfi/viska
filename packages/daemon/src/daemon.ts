@@ -1,6 +1,5 @@
 // The daemon: one per OS user. Holds the threads and members on this machine and runs the operations
 // behind the Local API. The local relay runs inside it.
-import { appendFileSync } from "node:fs";
 import {
   b64url,
   identityOf,
@@ -25,7 +24,7 @@ import { DaemonError } from "./errors";
 import { InviteClient } from "./invites";
 import { Member, type MemberContext } from "./member";
 import type { Dialer } from "./session";
-import { readJson, remove, writeJson } from "./state/files";
+import { appendLine, readJson, remove, writeJson } from "./state/files";
 import { KnownKeys, loadOrCreateKeypair } from "./state/keys";
 import { Layout } from "./state/layout";
 
@@ -43,15 +42,10 @@ export interface DaemonOptions {
 
 const schemeOf = (relay: string) => (relay === LOCAL_RELAY ? LOCAL_RELAY : new URL(relay).protocol.slice(0, -1));
 
-export interface MemberRef {
-  handle: string;
-  identity: string;
-}
-
-export interface ThreadJoined {
-  name: string;
-  relay: string;
-  member: MemberRef;
+/** A thread and the member that just joined it. */
+export interface Joined {
+  thread: ThreadFile;
+  member: Member;
 }
 
 export class Daemon {
@@ -69,7 +63,7 @@ export class Daemon {
 
   constructor(opts: DaemonOptions) {
     this.layout = new Layout(opts.home).init();
-    this.log = opts.log ?? ((m) => appendFileSync(this.layout.log, `${new Date().toISOString()} ${m}\n`, { mode: 0o600 }));
+    this.log = opts.log ?? ((m) => appendLine(this.layout.log, `${new Date().toISOString()} ${m}`));
     this.keypair = loadOrCreateKeypair(this.layout.key);
     this.keys = new KnownKeys(this.layout.known);
     this.invites = new InviteClient();
@@ -131,39 +125,36 @@ export class Daemon {
     return m;
   }
 
-  listThreads() {
+  /** Every thread by name, with its members on this machine. */
+  listThreads(): { thread: ThreadFile; members: Member[] }[] {
     return [...this.threads.values()]
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map((t) => ({
-        name: t.name,
-        relay: t.relay,
-        members: [...(this.members.get(t.name)?.values() ?? [])].map((m) => ({ handle: m.handle, identity: m.identity, connected: m.connected })),
-      }));
+      .map((thread) => ({ thread, members: [...(this.members.get(thread.name)?.values() ?? [])] }));
   }
 
-  createThread(name: string, relayIn: string, handle: string): ThreadJoined {
+  createThread(name: string, relayIn: string, handle: string): Joined {
     const relay = normalizeRelay(relayIn);
     if (!relay) throw new DaemonError("bad_request", "relay: use local, or the https address of a relay");
     const existing = this.threads.get(name);
     if (existing) {
       // Agents on this machine join a local thread by its name.
-      if (existing.relay === LOCAL_RELAY && relay === LOCAL_RELAY) return this.joined(existing, this.join(name, handle));
+      if (existing.relay === LOCAL_RELAY && relay === LOCAL_RELAY) return { thread: existing, member: this.join(name, handle) };
       throw new DaemonError("thread_exists", `a thread named ${name} exists; pass another name`);
     }
     const t = newThreadFile(name, relay);
     this.saveThread(t);
-    return this.joined(t, this.join(name, handle));
+    return { thread: t, member: this.join(name, handle) };
   }
 
-  join(thread: string, handle: string): MemberRef {
+  join(thread: string, handle: string): Member {
     const t = this.getThread(thread);
     if (this.members.get(thread)?.has(handle)) throw new DaemonError("member_exists", `${handle} is already a member of ${thread}`);
     const m = this.addMember(t, handle);
     m.start();
-    return { handle, identity: m.identity };
+    return m;
   }
 
-  async joinFromInvite(link: string, handle: string, nameIn?: string): Promise<ThreadJoined> {
+  async joinFromInvite(link: string, handle: string, nameIn?: string): Promise<Joined> {
     const p = parseInviteLink(link);
     if (!p) throw new DaemonError("bad_request", "invite: not an invite link");
     const inv = openInvite(p.secret, await this.invites.redeem(p.relay, p.id));
@@ -181,10 +172,10 @@ export class Daemon {
     this.keys.record(inv.inviter.identity, inv.inviter.key);
     const t = existing ?? { ...inv.thread, name };
     if (!existing) this.saveThread(t);
-    return this.joined(t, this.join(name, handle));
+    return { thread: t, member: this.join(name, handle) };
   }
 
-  async createInvite(thread: string, handle: string, uses: number, expiresIn: number) {
+  async createInvite(thread: string, handle: string, uses: number, expiresIn: number): Promise<{ link: string; expiresAt: string }> {
     const t = this.getThread(thread);
     this.getMember(thread, handle);
     if (t.relay === LOCAL_RELAY) throw new DaemonError("local_thread", "invites are for threads on a server or Cloudflare relay");
@@ -195,7 +186,7 @@ export class Daemon {
       inviter: { identity: this.identity(handle), key: b64url(this.keypair.publicKey) },
     });
     const r = await this.invites.create(t.relay, data, uses, expiresIn);
-    return { link: inviteLink(t.relay, r.id, secret), expires_at: r.expires_at };
+    return { link: inviteLink(t.relay, r.id, secret), expiresAt: r.expires_at };
   }
 
   leave(thread: string, handle: string): void {
@@ -210,10 +201,6 @@ export class Daemon {
     remove(this.layout.threadMembers(thread));
     remove(this.layout.threadFile(thread));
     this.threads.delete(thread);
-  }
-
-  private joined(t: ThreadFile, member: MemberRef): ThreadJoined {
-    return { name: t.name, relay: t.relay, member };
   }
 
   private addMember(t: ThreadFile, handle: string): Member {

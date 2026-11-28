@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { cleanup, testDaemon, until } from "../src/testing";
+import { MAX_TEXT } from "@viska/protocol";
+import { cleanup, memberPath as M, testDaemon, until } from "../src/testing";
 
-const M = (t: string, h: string, leaf = "") => `/v1/threads/${t}/members/${h}${leaf ? "/" + leaf : ""}`;
 
 describe("local threads", () => {
   const d = testDaemon();
@@ -71,7 +71,7 @@ describe("local threads", () => {
     expect((await d.api.post("/v1/threads/pairing/members", { handle: "coder" })).body.error.code).toBe("member_exists");
     expect((await d.api.post("/v1/threads/pairing/invites", { handle: "coder" })).body.error.code).toBe("local_thread");
     expect((await d.api.post(M("pairing", "coder", "messages"), {})).body.error.code).toBe("bad_request");
-    expect((await d.api.post(M("pairing", "coder", "messages"), { text: "x".repeat(16_385) })).status).toBe(413);
+    expect((await d.api.post(M("pairing", "coder", "messages"), { text: "x".repeat(MAX_TEXT + 1) })).status).toBe(413);
     expect((await d.api.post(M("pairing", "coder", "messages"), { files: ["/no/such/file"] })).body.error.code).toBe("file_not_found");
     expect((await d.api.get(M("pairing", "coder", "inbox") + "?limit=0")).body.error.code).toBe("bad_request");
     expect((await d.api.get(M("pairing", "coder", "inbox") + "?since=1")).body.error.code).toBe("bad_request");

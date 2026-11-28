@@ -1,7 +1,9 @@
-// Ties the daemon's error codes to the Local API contract, which lists them separately.
+// Ties the daemon to the Local API contract, which states the same facts separately.
 import { expect, test } from "bun:test";
+import { INVITE_EXPIRES_IN, INVITE_USES, MAX_FILES } from "@viska/protocol";
 import openapi from "@viska/protocol/local-api.yaml";
-import { STATUS } from "../src/api/routes";
+import { createHandler, INBOX_LIMIT, SEND_TIMEOUT, STATUS } from "../src/api/routes";
+import type { Daemon } from "../src/daemon";
 
 test("the daemon's error codes are the ones local-api.yaml lists", () => {
   const listed = openapi.components.schemas.Error.properties.error.properties.code.enum as string[];
@@ -16,4 +18,23 @@ test("each error code has the HTTP status local-api.yaml gives it", () => {
       for (const [status, r] of Object.entries(op.responses ?? {}) as [string, any][])
         for (const code of resolve(r).description.matchAll(/`([a-z_]+)`/g)) (statusOf[code[1]] ??= new Set()).add(Number(status));
   for (const [code, status] of Object.entries(STATUS)) expect(statusOf[code]).toContain(status);
+});
+
+test("the daemon serves each endpoint local-api.yaml lists, and no other", () => {
+  const listed: string[] = [];
+  for (const [path, item] of Object.entries(openapi.paths) as [string, any][])
+    for (const method of Object.keys(item)) if (method !== "parameters") listed.push(`${method.toUpperCase()} ${path}`);
+  const { endpoints } = createHandler({} as Daemon);
+  expect([...endpoints].sort()).toEqual(listed.sort());
+});
+
+test("defaults and limits match local-api.yaml", () => {
+  const s = openapi.components.schemas;
+  const range = (p: any) => ({ min: p.minimum, max: p.maximum, default: p.default });
+  expect(range(s.CreateInvite.properties.uses)).toEqual(INVITE_USES);
+  expect(range(s.CreateInvite.properties.expires_in)).toEqual(INVITE_EXPIRES_IN);
+  expect(s.SendMessage.properties.timeout.default).toBe(SEND_TIMEOUT);
+  expect(s.SendMessage.properties.files.maxItems).toBe(MAX_FILES);
+  const limit = openapi.paths["/v1/threads/{thread}/members/{handle}/inbox"].get.parameters.find((p: any) => p.name === "limit");
+  expect(range(limit.schema)).toEqual(INBOX_LIMIT);
 });

@@ -3,10 +3,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHUNK_SIZE, type ThreadFile } from "@viska/protocol";
-import { cleanup, sleep, testDaemon, testRelay, until, type TestDaemon } from "./helpers";
+import { cleanup, dropConnection, Layout, sleep, STALL_MS, testDaemon, testRelay, until, type TestDaemon } from "./helpers";
 import { randomData, readThreadFile, ScriptedPeer } from "./peer";
 
-const STALL_MS = 1500;
 const MiB = CHUNK_SIZE;
 
 let relay: ReturnType<typeof testRelay>;
@@ -15,7 +14,7 @@ let thread: ThreadFile;
 let sam: ScriptedPeer;
 
 const inbox = async () => (await d.api.get("/v1/threads/t/members/lina/inbox?after=0")).body.items as any[];
-const filesDir = () => join(d.home, "members", "t", "lina", "files");
+const filesDir = () => new Layout(d.home).member("t", "lina").files;
 const storedFiles = () => (existsSync(filesDir()) ? readdirSync(filesDir()) : []);
 const ackBody = (m: { header: { body: unknown } }) => m.header.body as { file: string; received: number; error?: string };
 
@@ -124,7 +123,7 @@ describe("receiving files", () => {
     await sam.chunk(entries[0]!.id, 0, data.subarray(0, MiB));
     await until(() => sam.acks().length === 1);
     // Drop only the receiver's own connection; stopping the relay would also report the sender as left.
-    d.running.daemon.getMember("t", "lina").reconnect();
+    dropConnection(d, "t", "lina");
     const failed = await until(async () => (await inbox()).find((i) => i.kind === "transfer_failed"));
     expect(failed).toMatchObject({ id: header.id, reason: "connection_lost" });
     expect(storedFiles()).toEqual([]);

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { ServerWebSocket } from "bun";
 import { MAX_FRAME } from "@viska/protocol";
 import { error, handleRequest, RelayHub } from "@viska/relay";
-import { Inbound, type Pipe } from "@viska/transport";
+import { CLOSE_NORMAL, Inbound, type Pipe } from "@viska/transport";
 import { SqliteInviteStore } from "./invites";
 
 export interface RelayServerOptions {
@@ -22,12 +22,9 @@ interface WsData {
 function serverPipe(ws: ServerWebSocket<WsData>): Pipe {
   let closed = false;
   return {
-    get closed() {
-      return closed || ws.data.inbound.done;
-    },
     // Bun returns 0 when the socket is gone; -1 means queued under backpressure.
     send: (f) => !closed && ws.send(f) !== 0,
-    close(code = 1000, reason = "") {
+    close(code = CLOSE_NORMAL, reason = "") {
       if (closed) return;
       closed = true;
       ws.close(code, reason);
@@ -60,9 +57,12 @@ export function startRelayServer(opts: RelayServerOptions) {
       close: (ws, code, reason) => ws.data.inbound.close(code, reason),
     },
   });
+  let stopped = false;
   return {
     server,
     async stop() {
+      if (stopped) return;
+      stopped = true;
       await server.stop(true);
       invites.close();
     },

@@ -1,5 +1,4 @@
 // Rooms in memory, fed by pipes. The local relay and the server relay run on it.
-import { HELLO_TIMEOUT_MS } from "@viska/protocol";
 import type { Pipe } from "@viska/transport";
 import { onBinary, onClosed, onOpen, onText, sweep, type Peer, type PeerState, type Room } from "./core";
 
@@ -21,8 +20,7 @@ export class RelayHub {
       close: (code, reason) => pipe.close(code, reason),
     };
     peers.add(peer);
-    onOpen(peer);
-    const deadline = setTimeout(() => sweep(room), HELLO_TIMEOUT_MS);
+    const deadline = setTimeout(() => sweep(room), onOpen(peer) - Date.now());
     pipe.listen({
       frame: (f) => (typeof f === "string" ? onText(room, peer, f) : onBinary(room, peer, f)),
       close: () => {
