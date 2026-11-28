@@ -48,8 +48,10 @@ describe("local threads", () => {
   });
 
   test("a read waits for a new item", async () => {
-    const wait = d.api.get(M("pairing", "coder", "inbox") + "?wait=5");
-    await Bun.sleep(100);
+    let settled = false;
+    const wait = d.api.get(M("pairing", "coder", "inbox") + "?wait=5").finally(() => (settled = true));
+    await Bun.sleep(300); // An empty read without waiting would have answered by now.
+    expect(settled).toBe(false);
     await d.api.post(M("pairing", "planner", "messages"), { text: "second" });
     const r = await wait;
     expect(r.body.items.map((i: any) => i.text)).toEqual(["second"]);

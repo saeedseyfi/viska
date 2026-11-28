@@ -76,7 +76,6 @@
       "name": "@viska/relay-server",
       "version": "0.1.0",
       "dependencies": {
-        "@viska/protocol": "workspace:*",
         "@viska/relay": "workspace:*",
         "@viska/transport": "workspace:*",
       },

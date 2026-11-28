@@ -1,6 +1,6 @@
 // File transfer, receiving side: a daemon receives from a scripted sender (protocol section 7).
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHUNK_SIZE, type ThreadFile } from "@viska/protocol";
 import { cleanup, dropConnection, Layout, readThreadFile, sleep, STALL_MS, testDaemon, testRelay, until, type TestDaemon } from "./helpers";
@@ -94,6 +94,19 @@ describe("receiving files", () => {
     expect(failed).toMatchObject({ id: header.id, from: sam.identity, reason: "hash_mismatch" });
     expect((await inbox()).some((i) => i.kind === "message")).toBe(false);
     expect(storedFiles()).toEqual([]);
+  });
+
+  test("a receiver that cannot store files acknowledges storage for every file at once", async () => {
+    // A plain file where the files folder belongs makes every write fail.
+    rmSync(filesDir(), { recursive: true, force: true });
+    writeFileSync(filesDir(), "");
+    const { header, entries } = await sam.announce([{ data: randomData(10) }, { data: randomData(20) }]);
+    await until(() => sam.acks().length === 2, STALL_MS);
+    expect(sam.acks().map(ackBody).sort((x, y) => x.file.localeCompare(y.file))).toEqual(
+      entries.map((e) => ({ file: e.id, received: 0, error: "storage" })).sort((x, y) => x.file.localeCompare(y.file)),
+    );
+    const failed = await until(async () => (await inbox()).find((i) => i.kind === "transfer_failed"));
+    expect(failed).toMatchObject({ id: header.id, reason: "storage" });
   });
 
   test("a transfer with no chunk for the stall time fails as stalled", async () => {

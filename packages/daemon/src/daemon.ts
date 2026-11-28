@@ -91,7 +91,10 @@ export class Daemon {
   /** Resumes every member on disk. */
   start(): void {
     for (const name of this.layout.threadNames()) {
-      const t = parseThreadFile(readJson(this.layout.threadFile(name)));
+      let t: ThreadFile | null = null;
+      try {
+        t = parseThreadFile(readJson(this.layout.threadFile(name)));
+      } catch {}
       if (!t) {
         this.log(`skipping unreadable thread file ${name}.thread`);
         continue;

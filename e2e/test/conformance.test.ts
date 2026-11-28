@@ -101,7 +101,8 @@ for (const [name, make] of targets) {
       a.ws.send(new Uint8Array([1]));
       await until(() => of(a, "delivered").length === 1);
       expect((of(a, "delivered")[0] as any).to).toEqual([b2.identity]);
-      expect(b2.frames.length + b1.frames.length).toBeLessThanOrEqual(1);
+      await until(() => b2.frames.length === 1);
+      expect(b1.frames).toEqual([]);
       expect(of(a, "joined").length).toBe(1);
       expect(of(a, "left").length).toBe(0);
     }, 20_000);

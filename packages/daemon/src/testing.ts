@@ -2,17 +2,20 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseThreadFile, type Keypair, type ThreadFile } from "@viska/protocol";
+import { fromB64url, keypairFromSeed, parseThreadFile, type Keypair, type ThreadFile } from "@viska/protocol";
 import { LocalApiClient } from "./api/client";
 import { startDaemon, type RunningDaemon } from "./run";
 import { readJson } from "./state/files";
-import { loadOrCreateKeypair } from "./state/keys";
 import { Layout } from "./state/layout";
 
 export { Layout };
 
 /** The keypair of a daemon, to forge messages that come from its own members. */
-export const readDaemonKey = (home: string): Keypair => loadOrCreateKeypair(new Layout(home).key);
+export function readDaemonKey(home: string): Keypair {
+  const k = readJson<{ seed: string }>(new Layout(home).key);
+  if (!k) throw new Error(`no daemon key in ${home}`);
+  return keypairFromSeed(fromB64url(k.seed));
+}
 
 /** A daemon's file of a thread. */
 export function readThreadFile(home: string, name: string): ThreadFile {

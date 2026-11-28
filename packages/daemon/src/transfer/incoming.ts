@@ -168,13 +168,17 @@ export class IncomingFiles {
 
   /**
    * Ends a transfer and deletes its files. A failure the sender should hear of (an ack error)
-   * is acknowledged for `file`, or for every unfinished file when no single one caused it.
+   * is acknowledged for `file`, or for every unfinished file when no single one caused it,
+   * including files that were never opened.
    */
   private fail(t: Transfer, reason: FailReason, file?: FileState) {
     this.transfers.delete(t.msg.header.id);
     const ackError = ACK_ERRORS.find((e) => e === reason);
     if (ackError)
-      for (const f of t.files.values()) if (file ? f === file : !f.done) this.events.ack(f.entry.id, f.received, ackError);
+      for (const e of t.msg.header.body.files) {
+        const f = t.files.get(e.id);
+        if (file ? f === file : !f?.done) this.events.ack(e.id, f?.received ?? 0, ackError);
+      }
     discard(t);
     this.events.failed(t.msg, reason);
   }

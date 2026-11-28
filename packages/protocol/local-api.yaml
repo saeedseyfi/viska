@@ -122,6 +122,8 @@ paths:
       responses:
         "204":
           description: The thread is gone from this machine.
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
 
@@ -206,6 +208,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MemberState"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
     delete:
@@ -215,6 +219,8 @@ paths:
       responses:
         "204":
           description: The member left.
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
 
@@ -342,6 +348,8 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/Transfer"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
 

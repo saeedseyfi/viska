@@ -44,3 +44,11 @@ test("transfer failure reasons match local-api.yaml", () => {
   const listed = openapi.components.schemas.TransferFailedItem.properties.reason.enum as string[];
   expect([...FAIL_REASONS].sort() as string[]).toEqual([...listed].sort());
 });
+
+test("every operation with a name in its path lists 400 for a bad name", () => {
+  for (const [path, item] of Object.entries(openapi.paths) as [string, any][]) {
+    if (!path.includes("{")) continue;
+    for (const [method, op] of Object.entries(item) as [string, any][])
+      if (method !== "parameters") expect([method, path, Object.keys(op.responses)]).toEqual([method, path, expect.arrayContaining(["400"])]);
+  }
+});

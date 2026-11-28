@@ -8,7 +8,6 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@viska/protocol": "workspace:*",
     "@viska/relay": "workspace:*",
     "@viska/transport": "workspace:*"
   },
