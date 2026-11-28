@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { MAX_TEXT } from "@viska/protocol";
 import { startDaemon } from "../src/run";
 import { cleanup, Layout, memberPath as M, testDaemon, tmp, until } from "../src/testing";
@@ -110,7 +110,8 @@ test("a key file that is not JSON stops the start and stays as it is", async () 
     writeFileSync(key, "{not json");
     expect(() => startDaemon({ home, log: () => {} })).toThrow();
     expect(readFileSync(key, "utf8")).toBe("{not json");
-    // The failed start released the lock: with the bad file gone, the daemon starts.
+    expect(existsSync(new Layout(home).lock)).toBe(false);
+    // With the bad file gone, the daemon starts.
     rmSync(key);
     const running = startDaemon({ home, log: () => {} });
     await running.stop();
