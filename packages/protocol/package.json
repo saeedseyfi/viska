@@ -1,0 +1,12 @@
+{
+  "name": "@viska/protocol",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "vectors": "bun vectors/generate.ts"
+  },
+  "dependencies": {
+    "viska": "workspace:*"
+  }
+}
