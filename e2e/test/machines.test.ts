@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { INVITES_PATH } from "@viska/protocol";
 import { cleanup, memberPath as M, testDaemon, testRelay, tmp, until } from "./helpers";
 
 
@@ -25,7 +26,7 @@ describe("across machines through a server relay", () => {
     saeed = c.body.member.identity;
     const inv = await d1.api.post("/v1/threads/review/invites", { handle: "saeed" });
     expect(inv.status).toBe(201);
-    expect(inv.body.link).toStartWith(`${relay.url}/v1/invites/`);
+    expect(inv.body.link).toStartWith(`${relay.url}${INVITES_PATH}/`);
     expect(inv.body.link).toContain("#");
 
     const info = await fetch(inv.body.link.split("#")[0]);

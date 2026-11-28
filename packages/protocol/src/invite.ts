@@ -91,7 +91,7 @@ export function parseInviteLink(link: string): { relay: string; id: string; secr
   const m = new RegExp(`^(https?://[^/#?]+)${INVITES_PATH}/(${ID_PATTERN})#([A-Za-z0-9_-]{43})$`).exec(link);
   if (!m) return null;
   const relay = normalizeRelay(m[1]);
-  if (!relay || relay === "local") return null;
+  if (!relay) return null;
   try {
     const secret = fromB64url(m[3]!);
     if (secret.length !== 32 || fromB64url(m[2]!).length !== 16) return null;

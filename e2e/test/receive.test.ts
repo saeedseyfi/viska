@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { b64url, generateKeypair, nowRfc3339, sealMessage, type ThreadFile } from "@viska/protocol";
-import { cleanup, Layout, sleep, testDaemon, testRelay, until, type TestDaemon } from "./helpers";
-import { readDaemonKey, readThreadFile, ScriptedPeer } from "./peer";
+import { cleanup, Layout, memberPath as M, readDaemonKey, readThreadFile, sleep, testDaemon, testRelay, until, type TestDaemon } from "./helpers";
+import { ScriptedPeer } from "./peer";
 
 describe("receive checks", () => {
   let relay: ReturnType<typeof testRelay>;
@@ -65,11 +65,14 @@ describe("receive checks", () => {
     await until(async () => (await d.api.get("/v1/threads/t/members/lina")).body.present.includes(sam.identity));
     await sam.text("forged?").sent;
     const kim = await ScriptedPeer.join(relay.url, thread, "kim");
-    await kim.text("real").sent;
-    await until(async () => (await messages()).length === 1);
-    await sleep(100);
-    expect((await messages()).map((m) => m.text)).toEqual(["real"]);
-    kim.close();
+    try {
+      await kim.text("real").sent;
+      await until(async () => (await messages()).length === 1);
+      await sleep(100);
+      expect((await messages()).map((m) => m.text)).toEqual(["real"]);
+    } finally {
+      kim.close();
+    }
   });
 
   test("drops a message that claims the member's own identity", async () => {
@@ -137,6 +140,20 @@ describe("joining from an invite", () => {
       expect(r.status).toBe(400);
       expect(r.body.error.message).toContain("another relay");
     }));
+
+  test("a taken name is refused, and another name can be passed", () =>
+    withTwo(async (relay, d1, d2) => {
+      await d1.api.post("/v1/threads", { name: "t", relay: relay.url, handle: "saeed" });
+      expect((await d1.api.post("/v1/threads", { name: "t", relay: relay.url, handle: "kim" })).body.error.code).toBe("thread_exists");
+      const link: string = (await d1.api.post("/v1/threads/t/invites", { handle: "saeed", uses: 2 })).body.link;
+      await d2.api.post("/v1/threads", { name: "t", relay: "local", handle: "lina" });
+      const taken = await d2.api.post("/v1/threads", { invite: link, handle: "lina" });
+      expect(taken.status).toBe(409);
+      expect(taken.body.error.code).toBe("thread_exists");
+      const renamed = await d2.api.post("/v1/threads", { invite: link, handle: "lina", name: "review" });
+      expect(renamed.status).toBe(201);
+      expect(renamed.body).toMatchObject({ name: "review", relay: relay.url, member: { handle: "lina" } });
+    }));
 });
 
 describe("resending", () => {
@@ -144,18 +161,23 @@ describe("resending", () => {
     const relay1 = testRelay();
     const port = relay1.server.port;
     const d = testDaemon();
-    await d.api.post("/v1/threads", { name: "t", relay: relay1.url, handle: "a" });
-    await until(async () => (await d.api.get("/v1/threads/t/members/a")).body.connected);
-    await relay1.stop();
-    await until(async () => !(await d.api.get("/v1/threads/t/members/a")).body.connected);
-    const sending = d.api.post("/v1/threads/t/members/a/messages", { text: "later", timeout: 10 });
-    await sleep(300);
-    const relay2 = testRelay(port);
-    const s = await sending;
-    expect(s.status).toBe(200);
-    expect(s.body.delivered_to).toEqual([]);
-    await d.stop();
-    await relay2.stop();
-    cleanup(d.home, relay1.dir, relay2.dir);
+    let relay2: ReturnType<typeof testRelay> | undefined;
+    try {
+      await d.api.post("/v1/threads", { name: "t", relay: relay1.url, handle: "a" });
+      await until(async () => (await d.api.get(M("t", "a"))).body.connected);
+      await relay1.stop();
+      await until(async () => !(await d.api.get(M("t", "a"))).body.connected);
+      const sending = d.api.post(M("t", "a", "messages"), { text: "later", timeout: 10 });
+      relay2 = testRelay(port);
+      // The delivery report comes from the relay, so the message reached it.
+      const s = await sending;
+      expect(s.status).toBe(200);
+      expect(s.body.delivered_to).toEqual([]);
+    } finally {
+      await d.stop();
+      await relay1.stop();
+      await relay2?.stop();
+      cleanup(d.home, relay1.dir, ...(relay2 ? [relay2.dir] : []));
+    }
   }, 20_000);
 });

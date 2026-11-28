@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { generateKeypair, identityOf, makeHello, MAX_FRAME, parseControl, type Control, type Keypair } from "@viska/protocol";
+import { generateKeypair, HELLO_TIMEOUT_MS, identityOf, makeHello, MAX_CONNECTIONS, MAX_FRAME, parseControl, PING, PONG, VERSION, type Control, type Keypair } from "@viska/protocol";
 import { memoryPipePair, type Pipe } from "@viska/transport";
 import { onOpen, RelayHub, sweep, type PeerState } from "../src";
 
@@ -11,7 +11,11 @@ function dial(hub: RelayHub, thread: string): Pipe {
 }
 
 const THREAD = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+/** Time for frames in flight to arrive; only before asserting that something did not happen. */
 const tick = () => new Promise((r) => setTimeout(r, 5));
+async function until(ok: () => boolean, ms = 2000) {
+  for (const end = Date.now() + ms; !ok(); await tick()) if (Date.now() > end) throw new Error("timed out");
+}
 
 class TestClient {
   controls: Control[] = [];
@@ -25,6 +29,7 @@ class TestClient {
     public kp: Keypair = generateKeypair(),
     handle = "a",
     autoHello = true,
+    thread = THREAD,
   ) {
     this.identity = identityOf(handle, kp.publicKey);
     t.listen({
@@ -34,7 +39,7 @@ class TestClient {
         const c = parseControl(f);
         if (!c) return;
         this.controls.push(c);
-        if (c.type === "challenge" && autoHello) t.send(JSON.stringify(makeHello(THREAD, c.nonce, this.identity, kp.publicKey, kp.secretKey)));
+        if (c.type === "challenge" && autoHello) t.send(JSON.stringify(makeHello(thread, c.nonce, this.identity, kp.publicKey, kp.secretKey)));
       },
       close: () => (this.closed = true),
     });
@@ -49,40 +54,40 @@ describe("relay", () => {
   test("admits, reports presence and forwards with a delivery report", async () => {
     const relay = new RelayHub();
     const a = new TestClient(dial(relay, THREAD), undefined, "a");
-    await tick();
+    await until(() => a.of("admitted").length > 0);
     expect(a.of("admitted")).toEqual([{ type: "admitted", present: [] }]);
     const b = new TestClient(dial(relay, THREAD), undefined, "b");
-    await tick();
+    await until(() => b.of("admitted").length > 0 && a.of("joined").length > 0);
     expect(b.of("admitted")[0]!.present).toEqual([a.identity]);
     expect(a.of("joined")).toEqual([{ type: "joined", identity: b.identity }]);
 
     a.t.send(new Uint8Array([1, 2, 3]));
-    await tick();
+    await until(() => a.of("delivered").length > 0 && b.frames.length > 0);
     expect(b.frames).toEqual([new Uint8Array([1, 2, 3])]);
     expect(a.of("delivered")).toEqual([{ type: "delivered", to: [b.identity] }]);
 
     b.t.close();
-    await tick();
+    await until(() => a.of("left").length > 0);
     expect(a.of("left")).toEqual([{ type: "left", identity: b.identity }]);
   });
 
   test("rejects a bad hello", async () => {
     const relay = new RelayHub();
     const c = new TestClient(dial(relay, THREAD), undefined, "a", false);
-    await tick();
-    c.t.send(JSON.stringify({ type: "hello", v: 1, identity: "a#aaaaaaaaaaaaaaaa", key: "x", sig: "y" }));
-    await tick();
+    await until(() => c.of("challenge").length > 0);
+    c.t.send(JSON.stringify({ type: "hello", v: VERSION, identity: "a#aaaaaaaaaaaaaaaa", key: "x", sig: "y" }));
+    await until(() => c.closed);
     expect(c.of("error")).toEqual([{ type: "error", code: "bad_hello" }]);
-    expect(c.closed).toBe(true);
   });
 
   test("does not forward to or from a connection that is not admitted", async () => {
     const relay = new RelayHub();
     const a = new TestClient(dial(relay, THREAD), undefined, "a");
     const silent = new TestClient(dial(relay, THREAD), undefined, "s", false);
-    await tick();
+    await until(() => a.of("admitted").length > 0 && silent.of("challenge").length > 0);
     silent.t.send(new Uint8Array([9]));
     a.t.send(new Uint8Array([1]));
+    await until(() => a.of("delivered").length > 0);
     await tick();
     expect(a.frames).toEqual([]);
     expect(silent.frames).toEqual([]);
@@ -94,10 +99,10 @@ describe("relay", () => {
     const kp = generateKeypair();
     const a = new TestClient(dial(relay, THREAD), undefined, "a");
     const b1 = new TestClient(dial(relay, THREAD), kp, "b");
-    await tick();
+    await until(() => b1.of("admitted").length > 0 && a.of("joined").length > 0);
     const b2 = new TestClient(dial(relay, THREAD), kp, "b");
+    await until(() => b1.closed && b2.of("admitted").length > 0);
     await tick();
-    expect(b1.closed).toBe(true);
     expect(b2.of("admitted")[0]!.present).toEqual([a.identity]);
     expect(a.of("joined").length).toBe(1);
     expect(a.of("left").length).toBe(0);
@@ -106,29 +111,26 @@ describe("relay", () => {
   test("answers ping with pong", async () => {
     const relay = new RelayHub();
     const a = new TestClient(dial(relay, THREAD));
-    await tick();
-    a.t.send("ping");
-    await tick();
-    expect(a.texts.at(-1)).toBe("pong");
+    await until(() => a.of("admitted").length > 0);
+    a.t.send(PING);
+    await until(() => a.texts.at(-1) === PONG);
   });
 
   test("closes on a frame that is too large", async () => {
     const relay = new RelayHub();
     const a = new TestClient(dial(relay, THREAD));
-    await tick();
+    await until(() => a.of("admitted").length > 0);
     a.t.send(new Uint8Array(MAX_FRAME + 1));
-    await tick();
+    await until(() => a.closed);
     expect(a.of("error")).toEqual([{ type: "error", code: "too_large" }]);
-    expect(a.closed).toBe(true);
   });
 
-  test("admits at most 32 connections per thread", async () => {
+  test(`admits at most ${MAX_CONNECTIONS} connections per thread`, async () => {
     const relay = new RelayHub();
-    const clients = Array.from({ length: 33 }, (_, i) => new TestClient(dial(relay, THREAD), undefined, `c${i}`));
-    await tick();
-    await tick();
-    expect(clients.filter((c) => c.of("admitted").length).length).toBe(32);
-    expect(clients[32]!.of("error")).toEqual([{ type: "error", code: "thread_full" }]);
+    const clients = Array.from({ length: MAX_CONNECTIONS + 1 }, (_, i) => new TestClient(dial(relay, THREAD), undefined, `c${i}`));
+    await until(() => clients.every((c) => c.of("admitted").length > 0 || c.closed));
+    expect(clients.filter((c) => c.of("admitted").length).length).toBe(MAX_CONNECTIONS);
+    expect(clients[MAX_CONNECTIONS]!.of("error")).toEqual([{ type: "error", code: "thread_full" }]);
   });
 
   test("sweep closes connections with no hello by their deadline, and reports the next one", () => {
@@ -148,11 +150,12 @@ describe("relay", () => {
     const early = fake();
     const late = fake();
     const room = { threadId: THREAD, peers: () => [early, late] };
-    onOpen(early, 0);
-    onOpen(late, 5_000);
-    expect(sweep(room, 9_999)).toBe(10_000);
+    const gap = HELLO_TIMEOUT_MS / 2;
+    expect(onOpen(early, 0)).toBe(HELLO_TIMEOUT_MS);
+    onOpen(late, gap);
+    expect(sweep(room, HELLO_TIMEOUT_MS - 1)).toBe(HELLO_TIMEOUT_MS);
     expect(early.closedWith).toBe("");
-    expect(sweep(room, 10_000)).toBe(15_000);
+    expect(sweep(room, HELLO_TIMEOUT_MS)).toBe(gap + HELLO_TIMEOUT_MS);
     expect(early.closedWith).toBe("no hello");
     expect(late.closedWith).toBe("");
   });
@@ -160,11 +163,13 @@ describe("relay", () => {
   test("keeps threads apart", async () => {
     const relay = new RelayHub();
     const a = new TestClient(dial(relay, THREAD), undefined, "a");
-    const other = dial(relay, "00000000-0000-4000-8000-000000000000");
-    const o = new TestClient(other, undefined, "o");
-    await tick();
+    const OTHER = "00000000-0000-4000-8000-000000000000";
+    const o = new TestClient(dial(relay, OTHER), undefined, "o", true, OTHER);
+    await until(() => a.of("admitted").length > 0 && o.of("admitted").length > 0);
     a.t.send(new Uint8Array([1]));
+    await until(() => a.of("delivered").length > 0);
     await tick();
     expect(o.frames).toEqual([]);
+    expect(a.of("delivered")).toEqual([{ type: "delivered", to: [] }]);
   });
 });

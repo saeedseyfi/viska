@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
 import { MAX_TEXT } from "@viska/protocol";
-import { cleanup, memberPath as M, testDaemon, until } from "../src/testing";
-
+import { cleanup, Layout, memberPath as M, testDaemon, until } from "../src/testing";
 
 describe("local threads", () => {
   const d = testDaemon();
@@ -75,6 +75,7 @@ describe("local threads", () => {
     expect((await d.api.post(M("pairing", "coder", "messages"), { files: ["/no/such/file"] })).body.error.code).toBe("file_not_found");
     expect((await d.api.get(M("pairing", "coder", "inbox") + "?limit=0")).body.error.code).toBe("bad_request");
     expect((await d.api.get(M("pairing", "coder", "inbox") + "?since=1")).body.error.code).toBe("bad_request");
+    expect((await d.api.get("/v1/threads/%E0/members/a")).body.error.code).toBe("bad_name");
   });
 
   test("leave and remove", async () => {
@@ -85,3 +86,16 @@ describe("local threads", () => {
   });
 });
 
+test("a thread file that is not JSON is skipped at start", async () => {
+  const d = testDaemon();
+  try {
+    await d.api.post("/v1/threads", { name: "good", relay: "local", handle: "a" });
+    await d.stop();
+    writeFileSync(new Layout(d.home).threadFile("broken"), "{not json");
+    await d.restart();
+    expect((await d.api.get("/v1/threads")).body.threads.map((t: any) => t.name)).toEqual(["good"]);
+  } finally {
+    await d.stop();
+    cleanup(d.home);
+  }
+});

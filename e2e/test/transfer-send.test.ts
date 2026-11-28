@@ -2,9 +2,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHUNK_SIZE, type FileEntry, type ThreadFile } from "@viska/protocol";
-import { cleanup, dropConnection, sleep, STALL_MS, testDaemon, testRelay, tmp, until, type TestDaemon } from "./helpers";
-import { randomData, readThreadFile, ScriptedPeer } from "./peer";
+import { CHUNK_SIZE, TRANSFER_WINDOW, type FileEntry, type ThreadFile } from "@viska/protocol";
+import { cleanup, dropConnection, readThreadFile, sleep, STALL_MS, testDaemon, testRelay, tmp, until, type TestDaemon } from "./helpers";
+import { randomData, ScriptedPeer } from "./peer";
 
 const MiB = CHUNK_SIZE;
 
@@ -53,13 +53,13 @@ afterEach(async () => {
 });
 
 describe("sending files", () => {
-  test("keeps at most 4 chunks unacknowledged", async () => {
+  test(`keeps at most ${TRANSFER_WINDOW} chunks unacknowledged`, async () => {
     const lina = await peer("lina");
     const f = file("big.bin", 10 * MiB + 5);
     const result = send([f.path]);
-    await until(() => chunks(lina) === 4);
+    await until(() => chunks(lina) === TRANSFER_WINDOW);
     await sleep(300);
-    expect(chunks(lina)).toBe(4);
+    expect(chunks(lina)).toBe(TRANSFER_WINDOW);
 
     const id = announced(lina)[0]!.id;
     await lina.ack(id, MiB);
@@ -116,13 +116,13 @@ describe("sending files", () => {
     expect(took).toBeGreaterThanOrEqual(STALL_MS);
     expect(took).toBeLessThan(STALL_MS + 2500);
     expect(r.files[0]!.received_by).toEqual([]);
-    expect(chunks(lina)).toBe(4);
+    expect(chunks(lina)).toBe(TRANSFER_WINDOW);
   });
 
   test("drops a receiver that leaves", async () => {
     const lina = await peer("lina");
     const result = send([file("x.bin", 6 * MiB).path]);
-    await until(() => chunks(lina) === 4);
+    await until(() => chunks(lina) === TRANSFER_WINDOW);
     const t0 = Date.now();
     lina.close();
     const r = await result;
@@ -136,9 +136,9 @@ describe("sending files", () => {
     fast.autoAck();
     const t0 = Date.now();
     const result = send([file("x.bin", 8 * MiB).path]);
-    await until(() => chunks(fast) === 4);
+    await until(() => chunks(fast) === TRANSFER_WINDOW);
     await sleep(500);
-    expect(chunks(fast)).toBe(4);
+    expect(chunks(fast)).toBe(TRANSFER_WINDOW);
     const r = await result;
     expect(Date.now() - t0).toBeGreaterThanOrEqual(STALL_MS);
     expect(r.delivered_to.sort()).toEqual([fast.identity, slow.identity].sort());
@@ -172,7 +172,7 @@ describe("sending files", () => {
   test("ends the transfer when the sender's own connection drops", async () => {
     const lina = await peer("lina");
     const result = send([file("x.bin", 6 * MiB).path]);
-    await until(() => chunks(lina) === 4);
+    await until(() => chunks(lina) === TRANSFER_WINDOW);
     const t0 = Date.now();
     dropConnection(d, "t", "saeed");
     const r = await result;

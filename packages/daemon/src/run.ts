@@ -17,27 +17,36 @@ export function startDaemon(opts: DaemonOptions): RunningDaemon {
   if (!l.ok) throw new Error(`a daemon is already running with pid ${l.pid}`);
   rmSync(socket, { force: true });
 
-  const daemon = new Daemon(opts);
-  daemon.start();
-  const server = Bun.serve({
-    unix: socket,
-    // Inbox reads can wait forever. Bun's types omit this option for Unix sockets.
-    ...({ idleTimeout: 0 } as {}),
-    maxRequestBodySize: 1 << 20,
-    fetch: createHandler(daemon),
-  });
+  let daemon: Daemon | undefined;
+  let server: ReturnType<typeof Bun.serve>;
+  try {
+    daemon = new Daemon(opts);
+    daemon.start();
+    server = Bun.serve({
+      unix: socket,
+      // Inbox reads can wait forever. Bun's types omit this option for Unix sockets.
+      ...({ idleTimeout: 0 } as {}),
+      maxRequestBodySize: 1 << 20,
+      fetch: createHandler(daemon),
+    });
+  } catch (e) {
+    daemon?.stop();
+    releaseLock(lock);
+    throw e;
+  }
   let stopped = false;
+  const running = daemon;
   return {
-    daemon,
+    daemon: running,
     socket,
     async stop() {
       if (stopped) return;
       stopped = true;
-      daemon.stop();
+      running.stop();
       await server.stop(true);
       rmSync(socket, { force: true });
       releaseLock(lock);
-      daemon.log("stopped");
+      running.log("stopped");
     },
   };
 }

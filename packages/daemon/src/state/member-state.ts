@@ -40,7 +40,7 @@ export class MemberState {
     return true;
   }
 
-  save(): void {
+  private save(): void {
     writeJson(this.path, { cursor: this.cursorValue, ids: [...this.seen] } satisfies Saved);
   }
 }

@@ -4,6 +4,7 @@ import { INVITE_EXPIRES_IN, INVITE_USES, MAX_FILES } from "@viska/protocol";
 import openapi from "@viska/protocol/local-api.yaml";
 import { createHandler, INBOX_LIMIT, SEND_TIMEOUT, STATUS } from "../src/api/routes";
 import type { Daemon } from "../src/daemon";
+import { FAIL_REASONS } from "../src/transfer/incoming";
 
 test("the daemon's error codes are the ones local-api.yaml lists", () => {
   const listed = openapi.components.schemas.Error.properties.error.properties.code.enum as string[];
@@ -37,4 +38,9 @@ test("defaults and limits match local-api.yaml", () => {
   expect(s.SendMessage.properties.files.maxItems).toBe(MAX_FILES);
   const limit = openapi.paths["/v1/threads/{thread}/members/{handle}/inbox"].get.parameters.find((p: any) => p.name === "limit");
   expect(range(limit.schema)).toEqual(INBOX_LIMIT);
+});
+
+test("transfer failure reasons match local-api.yaml", () => {
+  const listed = openapi.components.schemas.TransferFailedItem.properties.reason.enum as string[];
+  expect([...FAIL_REASONS].sort() as string[]).toEqual([...listed].sort());
 });

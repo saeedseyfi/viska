@@ -157,7 +157,12 @@ export function createHandler(daemon: Daemon) {
     if (!hit) throw new DaemonError("not_found", `no endpoint ${req.method} ${url.pathname}; GET / lists them`);
     const params: { thread?: string; handle?: string } = {};
     for (const [k, v] of Object.entries(hit.m!.groups ?? {})) {
-      const value = decodeURIComponent(v);
+      let value: string;
+      try {
+        value = decodeURIComponent(v);
+      } catch {
+        throw new DaemonError("bad_name", `${k}: not a valid name`);
+      }
       checkName(k, value);
       params[k as "thread" | "handle"] = value;
     }

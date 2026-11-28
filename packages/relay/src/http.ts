@@ -22,8 +22,8 @@ export interface InviteRecord {
 
 /** Where a relay keeps invites. Each call is atomic: the store reads, applies the rule, and writes in one step. */
 export interface InviteStore {
-  /** Stores an invite under an id the relay chose. Returns false when the relay holds too many. */
-  insert(id: string, record: InviteRecord): Promise<boolean> | boolean;
+  /** Stores an invite under an id the relay chose. Returns false when the relay holds too many unexpired ones. */
+  insert(id: string, record: InviteRecord, now: number): Promise<boolean> | boolean;
   /** Applies `redeemInvite` to the stored record, writes back what it returns, and returns its data. */
   redeem(id: string, now: number): Promise<Uint8Array | null> | Uint8Array | null;
 }
@@ -67,7 +67,7 @@ export async function handleRequest(req: Request, invites: InviteStore, now = Da
     if (!p) return error(400, "bad_request");
     const id = newId();
     const expiresAt = now + p.expiresIn * 1000;
-    if (!(await invites.insert(id, { data: p.data, uses: p.uses, expiresAt }))) return error(429, "too_many_invites");
+    if (!(await invites.insert(id, { data: p.data, uses: p.uses, expiresAt }, now))) return error(429, "too_many_invites");
     return json(201, { id, expires_at: nowRfc3339(expiresAt) } satisfies CreateInviteResponse);
   }
   const m = INVITE_PATH_RE.exec(url.pathname);

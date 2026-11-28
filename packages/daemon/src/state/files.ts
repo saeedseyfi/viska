@@ -6,8 +6,14 @@ export function ensureDir(path: string): string {
   return path;
 }
 
+/** The parsed file; null when it is missing or not JSON. */
 export function readJson<T>(path: string): T | null {
-  return existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as T) : null;
+  if (!existsSync(path)) return null;
+  try {
+    return JSON.parse(readFileSync(path, "utf8")) as T;
+  } catch {
+    return null;
+  }
 }
 
 /** Writes through a temporary file and a rename, so readers never see half a file. */

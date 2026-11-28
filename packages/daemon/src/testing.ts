@@ -2,11 +2,24 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseThreadFile, type Keypair, type ThreadFile } from "@viska/protocol";
 import { LocalApiClient } from "./api/client";
 import { startDaemon, type RunningDaemon } from "./run";
+import { readJson } from "./state/files";
+import { loadOrCreateKeypair } from "./state/keys";
 import { Layout } from "./state/layout";
 
 export { Layout };
+
+/** The keypair of a daemon, to forge messages that come from its own members. */
+export const readDaemonKey = (home: string): Keypair => loadOrCreateKeypair(new Layout(home).key);
+
+/** A daemon's file of a thread. */
+export function readThreadFile(home: string, name: string): ThreadFile {
+  const t = parseThreadFile(readJson(new Layout(home).threadFile(name)));
+  if (!t) throw new Error(`no readable thread file ${name}`);
+  return t;
+}
 
 export const tmp = (prefix: string) => mkdtempSync(join(tmpdir(), prefix));
 
@@ -18,12 +31,10 @@ export interface TestDaemon {
   stop(): Promise<void>;
 }
 
-export function testDaemon(home = tmp("viska-d-"), extra: Partial<Parameters<typeof startDaemon>[0]> = {}): TestDaemon & { logs: string[] } {
-  const logs: string[] = [];
-  const opts = { home, log: (m: string) => logs.push(m), ...extra };
-  const d: TestDaemon & { logs: string[] } = {
+export function testDaemon(home = tmp("viska-d-"), extra: Partial<Parameters<typeof startDaemon>[0]> = {}): TestDaemon {
+  const opts = { home, log: () => {}, ...extra };
+  const d: TestDaemon = {
     home,
-    logs,
     running: startDaemon(opts),
     api: undefined as unknown as LocalApiClient,
     async restart() {

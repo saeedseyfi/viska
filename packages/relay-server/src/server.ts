@@ -2,10 +2,14 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { ServerWebSocket } from "bun";
-import { MAX_FRAME } from "@viska/protocol";
 import { error, handleRequest, RelayHub } from "@viska/relay";
 import { CLOSE_NORMAL, Inbound, type Pipe } from "@viska/transport";
 import { SqliteInviteStore } from "./invites";
+
+/** Cloudflare's WebSocket message limit; Bun closes the socket above it without a too_large error. */
+const MAX_WS_MESSAGE = 32 * 1024 * 1024;
+/** How often expired invites are deleted. */
+const PURGE_INTERVAL_MS = 60_000;
 
 export interface RelayServerOptions {
   hostname: string;
@@ -38,6 +42,7 @@ export function startRelayServer(opts: RelayServerOptions) {
   mkdirSync(opts.dataDir, { recursive: true, mode: 0o700 });
   const invites = new SqliteInviteStore(join(opts.dataDir, "invites.db"));
   const hub = new RelayHub();
+  const purge = setInterval(() => invites.purge(Date.now()), PURGE_INTERVAL_MS);
 
   const server = Bun.serve<WsData, never>({
     hostname: opts.hostname,
@@ -50,8 +55,8 @@ export function startRelayServer(opts: RelayServerOptions) {
         : error(400, "bad_request");
     },
     websocket: {
-      // Above the protocol's limit, so the relay answers too_large itself instead of Bun closing the socket.
-      maxPayloadLength: MAX_FRAME + 65_536,
+      // Well above the protocol's limit, so the relay answers too_large itself, as the Cloudflare relay does.
+      maxPayloadLength: MAX_WS_MESSAGE,
       open: (ws) => hub.accept(ws.data.threadId, serverPipe(ws)),
       message: (ws, msg) => ws.data.inbound.frame(typeof msg === "string" ? msg : new Uint8Array(msg)),
       close: (ws, code, reason) => ws.data.inbound.close(code, reason),
@@ -63,6 +68,7 @@ export function startRelayServer(opts: RelayServerOptions) {
     async stop() {
       if (stopped) return;
       stopped = true;
+      clearInterval(purge);
       await server.stop(true);
       invites.close();
     },

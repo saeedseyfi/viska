@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { b64url } from "@viska/protocol";
+import { b64url, INVITE_EXPIRES_IN, INVITE_USES, MAX_INVITE_DATA } from "@viska/protocol";
 import { handleRequest, redeemInvite, type InviteRecord, type InviteStore } from "../src";
 
 /** The relay's invite rules over a Map, as a store would apply them. */
@@ -33,7 +33,7 @@ describe("invite endpoints", () => {
     expect(c!.status).toBe(201);
     const { id, expires_at } = (await c!.json()) as { id: string; expires_at: string };
     expect(id).toMatch(/^[A-Za-z0-9_-]{22}$/);
-    expect(Date.parse(expires_at) - Date.now()).toBeGreaterThan(590_000);
+    expect(Date.parse(expires_at) - Date.now()).toBeGreaterThan(INVITE_EXPIRES_IN.default * 1000 - 10_000);
     for (let i = 0; i < 2; i++) {
       const r = await handleHttp(post(`/v1/invites/${id}`), store);
       expect(await r!.json()).toEqual({ data });
@@ -43,14 +43,23 @@ describe("invite endpoints", () => {
 
   test("an expired invite is gone", async () => {
     const store = new MemoryInviteStore();
-    const c = await handleHttp(post("/v1/invites", { data, expires_in: 60 }), store, Date.now() - 61_000);
+    const c = await handleHttp(post("/v1/invites", { data, expires_in: INVITE_EXPIRES_IN.min }), store, Date.now() - INVITE_EXPIRES_IN.min * 1000 - 1);
     const { id } = (await c!.json()) as { id: string };
     expect((await handleHttp(post(`/v1/invites/${id}`), store))!.status).toBe(404);
   });
 
   test("rejects bad bodies", async () => {
     const store = new MemoryInviteStore();
-    for (const body of ["nope", { data: "!!" }, { data, uses: 0 }, { data, uses: 101 }, { data, expires_in: 59 }, { data, expires_in: 604_801 }, { data: "" }, { data: b64url(new Uint8Array(4097)) }])
+    for (const body of [
+      "nope",
+      { data: "!!" },
+      { data, uses: INVITE_USES.min - 1 },
+      { data, uses: INVITE_USES.max + 1 },
+      { data, expires_in: INVITE_EXPIRES_IN.min - 1 },
+      { data, expires_in: INVITE_EXPIRES_IN.max + 1 },
+      { data: "" },
+      { data: b64url(new Uint8Array(MAX_INVITE_DATA + 1)) },
+    ])
       expect((await handleHttp(post("/v1/invites", body), store))!.status).toBe(400);
   });
 

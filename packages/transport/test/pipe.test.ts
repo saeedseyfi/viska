@@ -24,7 +24,7 @@ describe("memory pipe", () => {
     a.send(new Uint8Array([2]));
     a.close(4000, "bye");
     a.send("after close");
-    await tick();
+    await until(() => ra.closes.length > 0 && rb.closes.length > 0);
     expect(rb.frames).toEqual(["one", new Uint8Array([2])]);
     expect(rb.closes).toEqual([[4000, "bye"]]);
     expect(ra.closes).toEqual([[4000, "bye"]]);
@@ -35,7 +35,7 @@ describe("memory pipe", () => {
     const [a, b] = memoryPipePair();
     a.send("early");
     a.close();
-    await tick();
+    await tick(); // Let everything arrive before anyone listens.
     const rb = record(b);
     expect(rb.frames).toEqual(["early"]);
     expect(rb.closes.length).toBe(1);
@@ -47,7 +47,7 @@ describe("memory pipe", () => {
     const buf = new Uint8Array([1]);
     a.send(buf);
     buf[0] = 9;
-    await tick();
+    await until(() => rb.frames.length > 0);
     expect(rb.frames).toEqual([new Uint8Array([1])]);
   });
 });
@@ -64,15 +64,18 @@ describe("websocket pipe", () => {
         },
       },
     });
-    const p = dialWebSocket(`ws://127.0.0.1:${server.port}`);
-    const r = record(p);
-    p.send("hi");
-    p.send(new Uint8Array([7]));
-    p.send("bye");
-    await until(() => r.closes.length > 0);
-    expect(r.frames).toEqual(["hi", new Uint8Array([7])]);
-    expect(r.closes).toEqual([[4001, "done"]]);
-    server.stop(true);
+    try {
+      const p = dialWebSocket(`ws://127.0.0.1:${server.port}`);
+      const r = record(p);
+      p.send("hi");
+      p.send(new Uint8Array([7]));
+      p.send("bye");
+      await until(() => r.closes.length > 0);
+      expect(r.frames).toEqual(["hi", new Uint8Array([7])]);
+      expect(r.closes).toEqual([[4001, "done"]]);
+    } finally {
+      server.stop(true);
+    }
   });
 
   test("a refused connection closes the pipe", async () => {

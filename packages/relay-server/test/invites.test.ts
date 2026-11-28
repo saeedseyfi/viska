@@ -5,41 +5,70 @@ import { join } from "node:path";
 import { SqliteInviteStore } from "../src";
 
 const rec = (b: number, uses: number, expiresAt: number) => ({ data: new Uint8Array([b]), uses, expiresAt });
+const A = "a".repeat(22);
+const B = "b".repeat(22);
 
-test("invites survive a restart and count their uses", () => {
+/** A temporary folder, deleted after `fn`. */
+function inTmp(fn: (dir: string) => void) {
   const dir = mkdtempSync(join(tmpdir(), "viska-inv-"));
-  const path = join(dir, "invites.db");
-  const now = Date.now();
-  let s = new SqliteInviteStore(path);
-  expect(s.insert("a".repeat(22), rec(1, 2, now + 60_000))).toBe(true);
-  s.close();
-  s = new SqliteInviteStore(path);
-  expect(s.redeem("a".repeat(22), now)).toEqual(new Uint8Array([1]));
-  expect(s.redeem("a".repeat(22), now)).toEqual(new Uint8Array([1]));
-  expect(s.redeem("a".repeat(22), now)).toBeNull();
-  s.close();
-  rmSync(dir, { recursive: true });
-});
+  try {
+    fn(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
-test("an expired invite is gone", () => {
-  const dir = mkdtempSync(join(tmpdir(), "viska-inv-"));
-  const s = new SqliteInviteStore(join(dir, "invites.db"));
-  const now = Date.now();
-  s.insert("b".repeat(22), rec(2, 1, now + 1_000));
-  expect(s.redeem("b".repeat(22), now + 1_000)).toBeNull();
-  s.close();
-  rmSync(dir, { recursive: true });
-});
+/** A store, closed after `fn`. */
+function withStore(path: string, fn: (s: SqliteInviteStore) => void, cap?: number) {
+  const s = new SqliteInviteStore(path, cap);
+  try {
+    fn(s);
+  } finally {
+    s.close();
+  }
+}
 
-test("a full store refuses new invites, and expired ones do not count", () => {
-  const dir = mkdtempSync(join(tmpdir(), "viska-inv-"));
-  const s = new SqliteInviteStore(join(dir, "invites.db"), 1);
-  expect(s.insert("a".repeat(22), rec(1, 1, Date.now() + 60_000))).toBe(true);
-  expect(s.insert("b".repeat(22), rec(1, 1, Date.now() + 60_000))).toBe(false);
-  s.close();
-  const s2 = new SqliteInviteStore(join(dir, "other.db"), 1);
-  expect(s2.insert("a".repeat(22), rec(1, 1, Date.now() - 1))).toBe(true);
-  expect(s2.insert("b".repeat(22), rec(1, 1, Date.now() + 60_000))).toBe(true);
-  s2.close();
-  rmSync(dir, { recursive: true });
-});
+test("invites survive a restart and count their uses", () =>
+  inTmp((dir) => {
+    const path = join(dir, "invites.db");
+    const now = Date.now();
+    withStore(path, (s) => expect(s.insert(A, rec(1, 2, now + 60_000), now)).toBe(true));
+    withStore(path, (s) => {
+      expect(s.redeem(A, now)).toEqual(new Uint8Array([1]));
+      expect(s.redeem(A, now)).toEqual(new Uint8Array([1]));
+      expect(s.redeem(A, now)).toBeNull();
+    });
+  }));
+
+test("an expired invite is gone, and purge deletes it", () =>
+  inTmp((dir) =>
+    withStore(join(dir, "invites.db"), (s) => {
+      const now = Date.now();
+      s.insert(A, rec(1, 1, now + 1_000), now);
+      s.insert(B, rec(2, 1, now + 1_000), now);
+      expect(s.redeem(A, now + 1_000)).toBeNull();
+      s.purge(now + 1_000);
+      expect(s.redeem(B, now)).toBeNull();
+    }),
+  ));
+
+test("a full store refuses new invites, and expired ones do not count", () =>
+  inTmp((dir) => {
+    const now = Date.now();
+    withStore(
+      join(dir, "full.db"),
+      (s) => {
+        expect(s.insert(A, rec(1, 1, now + 60_000), now)).toBe(true);
+        expect(s.insert(B, rec(1, 1, now + 60_000), now)).toBe(false);
+      },
+      1,
+    );
+    withStore(
+      join(dir, "expired.db"),
+      (s) => {
+        expect(s.insert(A, rec(1, 1, now - 1), now)).toBe(true);
+        expect(s.insert(B, rec(1, 1, now + 60_000), now)).toBe(true);
+      },
+      1,
+    );
+  }));

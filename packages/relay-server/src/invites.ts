@@ -16,9 +16,8 @@ export class SqliteInviteStore implements InviteStore {
     this.db.exec("CREATE TABLE IF NOT EXISTS invites (id TEXT PRIMARY KEY, data BLOB NOT NULL, uses INTEGER NOT NULL, expires_at INTEGER NOT NULL)");
   }
 
-  insert(id: string, r: InviteRecord): boolean {
-    // Expired invites still on disk do not count toward the cap.
-    this.db.query("DELETE FROM invites WHERE expires_at <= ?").run(Date.now());
+  insert(id: string, r: InviteRecord, now: number): boolean {
+    this.purge(now);
     const { n } = this.db.query("SELECT COUNT(*) AS n FROM invites").get() as { n: number };
     if (n >= this.cap) return false;
     this.db.query("INSERT INTO invites (id, data, uses, expires_at) VALUES (?, ?, ?, ?)").run(id, r.data, r.uses, r.expiresAt);
@@ -35,6 +34,11 @@ export class SqliteInviteStore implements InviteStore {
       else this.db.query("DELETE FROM invites WHERE id = ?").run(id);
       return data;
     })();
+  }
+
+  /** Deletes expired invites (8.2: at their expiry). */
+  purge(now: number): void {
+    this.db.query("DELETE FROM invites WHERE expires_at <= ?").run(now);
   }
 
   close() {

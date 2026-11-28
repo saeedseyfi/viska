@@ -1,9 +1,23 @@
 // Relay conformance over a real WebSocket. Runs against the Bun server relay, and against any
 // other relay (such as `wrangler dev` for the Cloudflare relay) named by VISKA_TEST_RELAY.
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { generateKeypair, HELLO_TIMEOUT_MS, identityOf, makeHello, MAX_FRAME, parseControl, threadSocketUrl, type Control } from "@viska/protocol";
+import {
+  generateKeypair,
+  HELLO_TIMEOUT_MS,
+  identityOf,
+  makeHello,
+  MAX_CONNECTIONS,
+  MAX_FRAME,
+  parseControl,
+  PING,
+  PONG,
+  threadSocketUrl,
+  VERSION,
+  type Control,
+  type Keypair,
+} from "@viska/protocol";
 import { cleanup, memberPath as M, sleep, testDaemon, testRelay, tmp, until } from "./helpers";
 
 const THREAD = crypto.randomUUID();
@@ -19,11 +33,14 @@ const targets: [string, () => { url: string; stop(): Promise<void> }][] = [
 ];
 if (process.env.VISKA_TEST_RELAY) targets.push(["VISKA_TEST_RELAY", () => ({ url: process.env.VISKA_TEST_RELAY!, stop: async () => {} })]);
 
-function rawClient(url: string, thread: string, handle: string, hello = true) {
-  const kp = generateKeypair();
+/** Every raw client's socket, closed after each test. */
+const sockets: WebSocket[] = [];
+
+function rawClient(url: string, thread: string, handle: string, hello = true, kp: Keypair = generateKeypair()) {
   const identity = identityOf(handle, kp.publicKey);
   const ws = new WebSocket(threadSocketUrl(url, thread));
   ws.binaryType = "arraybuffer";
+  sockets.push(ws);
   const c = { ws, identity, controls: [] as Control[], texts: [] as string[], frames: [] as Uint8Array[], closed: false };
   ws.onmessage = (e) => {
     if (typeof e.data !== "string") return void c.frames.push(new Uint8Array(e.data));
@@ -42,6 +59,7 @@ for (const [name, make] of targets) {
   describe(`conformance: ${name}`, () => {
     const relay = make();
     afterAll(() => relay.stop());
+    afterEach(() => sockets.splice(0).forEach((ws) => ws.close()));
 
     test("wire: admission, forwarding, presence, keep-alive, errors", async () => {
       const a = rawClient(relay.url, THREAD, "a");
@@ -55,12 +73,12 @@ for (const [name, make] of targets) {
       await until(() => b.frames.length === 1 && of(a, "delivered").length === 1);
       expect((of(a, "delivered")[0] as any).to).toEqual([b.identity]);
 
-      a.ws.send("ping");
-      await until(() => a.texts.includes("pong"));
+      a.ws.send(PING);
+      await until(() => a.texts.includes(PONG));
 
       const bad = rawClient(relay.url, THREAD, "x", false);
       await until(() => of(bad, "challenge").length === 1);
-      bad.ws.send(JSON.stringify({ type: "hello", v: 1, identity: "x#aaaaaaaaaaaaaaaa", key: "AA", sig: "AA" }));
+      bad.ws.send(JSON.stringify({ type: "hello", v: VERSION, identity: "x#aaaaaaaaaaaaaaaa", key: "AA", sig: "AA" }));
       await until(() => bad.closed);
       expect(of(bad, "error")).toEqual([{ type: "error", code: "bad_hello" }]);
 
@@ -68,7 +86,34 @@ for (const [name, make] of targets) {
       await until(() => a.closed);
       expect(of(a, "error")).toEqual([{ type: "error", code: "too_large" }]);
       await until(() => of(b, "left").length === 1);
-      b.ws.close();
+    }, 20_000);
+
+    test("wire: a newer connection of an identity replaces the older, without presence events", async () => {
+      const thread = crypto.randomUUID();
+      const kp = generateKeypair();
+      const a = rawClient(relay.url, thread, "a");
+      await until(() => of(a, "admitted").length === 1);
+      const b1 = rawClient(relay.url, thread, "b", true, kp);
+      await until(() => of(a, "joined").length === 1);
+      const b2 = rawClient(relay.url, thread, "b", true, kp);
+      await until(() => b1.closed && of(b2, "admitted").length === 1);
+      expect((of(b2, "admitted")[0] as any).present).toEqual([a.identity]);
+      a.ws.send(new Uint8Array([1]));
+      await until(() => of(a, "delivered").length === 1);
+      expect((of(a, "delivered")[0] as any).to).toEqual([b2.identity]);
+      expect(b2.frames.length + b1.frames.length).toBeLessThanOrEqual(1);
+      expect(of(a, "joined").length).toBe(1);
+      expect(of(a, "left").length).toBe(0);
+    }, 20_000);
+
+    test(`wire: a thread admits at most ${MAX_CONNECTIONS} connections`, async () => {
+      const thread = crypto.randomUUID();
+      const clients: ReturnType<typeof rawClient>[] = [];
+      for (let i = 0; i < MAX_CONNECTIONS; i++) clients.push(rawClient(relay.url, thread, `c${i}`));
+      await until(() => clients.every((c) => of(c, "admitted").length === 1), 15_000);
+      const extra = rawClient(relay.url, thread, "extra");
+      await until(() => extra.closed);
+      expect(of(extra, "error")).toEqual([{ type: "error", code: "thread_full" }]);
     }, 20_000);
 
     // Local workerd (wrangler dev) does not deliver a close sent from an alarm handler; set

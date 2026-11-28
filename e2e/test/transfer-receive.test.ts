@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHUNK_SIZE, type ThreadFile } from "@viska/protocol";
-import { cleanup, dropConnection, Layout, sleep, STALL_MS, testDaemon, testRelay, until, type TestDaemon } from "./helpers";
-import { randomData, readThreadFile, ScriptedPeer } from "./peer";
+import { cleanup, dropConnection, Layout, readThreadFile, sleep, STALL_MS, testDaemon, testRelay, until, type TestDaemon } from "./helpers";
+import { randomData, ScriptedPeer } from "./peer";
 
 const MiB = CHUNK_SIZE;
 
@@ -131,17 +131,20 @@ describe("receiving files", () => {
 
   test("chunks from another member, or for a file nobody announced, are ignored", async () => {
     const eve = await ScriptedPeer.join(relay.url, thread, "eve");
-    const data = randomData(MiB + 7);
-    const { entries } = await sam.announce([{ data }]);
-    const id = entries[0]!.id;
-    await eve.chunk(id, 0, randomData(MiB));
-    await eve.chunk("AAAAAAAAAAAAAAAAAAAAAA", 0, randomData(10));
-    await sleep(150);
-    expect(sam.acks().length + eve.acks().length).toBe(0);
-    await sam.sendFile(id, data);
-    const msg = await until(async () => (await inbox()).find((i) => i.kind === "message"));
-    expect(Buffer.compare(readFileSync(msg.files[0].path), Buffer.from(data))).toBe(0);
-    eve.close();
+    try {
+      const data = randomData(MiB + 7);
+      const { entries } = await sam.announce([{ data }]);
+      const id = entries[0]!.id;
+      await eve.chunk(id, 0, randomData(MiB));
+      await eve.chunk("AAAAAAAAAAAAAAAAAAAAAA", 0, randomData(10));
+      await sleep(150);
+      expect(sam.acks().length + eve.acks().length).toBe(0);
+      await sam.sendFile(id, data);
+      const msg = await until(async () => (await inbox()).find((i) => i.kind === "message"));
+      expect(Buffer.compare(readFileSync(msg.files[0].path), Buffer.from(data))).toBe(0);
+    } finally {
+      eve.close();
+    }
   });
 
   test("a chunk out of order fails the transfer", async () => {

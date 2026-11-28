@@ -1,6 +1,6 @@
 // The daemon as an OS process: starting it in the background, stopping it, asking for its status,
 // and running it in the foreground until a signal.
-import { openSync } from "node:fs";
+import { closeSync, openSync } from "node:fs";
 import { LocalApiClient } from "./api/client";
 import { startDaemon } from "./run";
 import { readPid } from "./state/lock";
@@ -37,6 +37,7 @@ export class DaemonProcess {
       env: { ...process.env, [HOME_ENV]: this.layout.home },
       detached: true,
     } as Parameters<typeof Bun.spawn>[1]);
+    closeSync(log);
     child.unref();
     return this.waitFor(
       () => this.api.answers(),

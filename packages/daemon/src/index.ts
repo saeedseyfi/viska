@@ -1,7 +1,6 @@
-export { LocalApiClient } from "./api/client";
-export { Daemon, type DaemonOptions, type Dialers } from "./daemon";
-export { DaemonError, type ErrorCode } from "./errors";
 export { DaemonProcess, runDaemon, type Status } from "./process";
-export { startDaemon, type RunningDaemon } from "./run";
 export { resolveHome } from "./state/layout";
+// Embedding a daemon, and plugging in a transport by relay scheme.
+export { startDaemon, type RunningDaemon } from "./run";
+export type { DaemonOptions, Dialers } from "./daemon";
 export type { Dialer } from "./session";

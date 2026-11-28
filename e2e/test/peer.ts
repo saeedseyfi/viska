@@ -1,5 +1,4 @@
 // A scripted thread member that speaks the wire protocol directly, so tests can misbehave on purpose.
-import { readFileSync } from "node:fs";
 import { dialWebSocket, type Pipe } from "@viska/transport";
 import {
   CHUNK_SIZE,
@@ -7,7 +6,6 @@ import {
   generateKeypair,
   hex,
   identityOf,
-  keypairFromSeed,
   makeHello,
   newHeader,
   newId,
@@ -23,16 +21,8 @@ import {
   type Message,
   type ThreadFile,
 } from "@viska/protocol";
-import { Layout, until } from "./helpers";
+import { until } from "./helpers";
 
-export function readThreadFile(home: string, name: string): ThreadFile {
-  return JSON.parse(readFileSync(new Layout(home).threadFile(name), "utf8"));
-}
-
-/** The keypair of a daemon, to forge messages that come from its own members. */
-export function readDaemonKey(home: string): Keypair {
-  return keypairFromSeed(fromB64url(JSON.parse(readFileSync(new Layout(home).key, "utf8")).seed));
-}
 
 export class ScriptedPeer {
   readonly identity: string;
