@@ -3,10 +3,10 @@
 export const SOCKET_HINT = "~/.viska/viska.sock";
 export const INSTALL_URL = "https://github.com/saeedseyfi/viska/releases/latest/download/install.sh";
 
-/** A curl command against the Local API. */
+/** A curl command against the Local API. A URL with a query is quoted for the shell. */
 export function curl(path: string, body?: unknown): string {
-  const base = `curl -s --unix-socket ${SOCKET_HINT}`;
-  return body === undefined ? `${base} 'http://viska${path}'` : `${base} -X POST http://viska${path} -d '${JSON.stringify(body)}'`;
+  const url = path.includes("?") ? `'http://viska${path}'` : `http://viska${path}`;
+  return `curl -s --unix-socket ${SOCKET_HINT}${body === undefined ? "" : " -X POST"} ${url}${body === undefined ? "" : ` -d '${JSON.stringify(body)}'`}`;
 }
 
 /** What GET on an invite link answers (8.2). */
