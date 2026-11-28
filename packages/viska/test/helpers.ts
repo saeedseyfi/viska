@@ -36,11 +36,12 @@ export interface TestDaemon {
   stop(): Promise<void>;
 }
 
-export function testDaemon(home = tmp("viska-d-")): TestDaemon {
+export function testDaemon(home = tmp("viska-d-"), extra: Partial<Parameters<typeof startDaemon>[0]> = {}): TestDaemon & { logs: string[] } {
   const logs: string[] = [];
-  const opts = { home, log: (m: string) => logs.push(m) };
-  const d: TestDaemon = {
+  const opts = { home, log: (m: string) => logs.push(m), ...extra };
+  const d: TestDaemon & { logs: string[] } = {
     home,
+    logs,
     running: startDaemon(opts),
     api: undefined as unknown as Api,
     async restart() {

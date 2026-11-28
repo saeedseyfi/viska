@@ -24,6 +24,7 @@ interface LocalFile {
 
 interface Receiver {
   received: Map<string, number>;
+  /** The last ack, or when the receiver last fell behind after being caught up. */
   lastAck: number;
 }
 
@@ -69,6 +70,13 @@ class Outgoing {
     return this.files.every((f) => (r.received.get(f.entry.id) ?? 0) >= f.entry.size);
   }
 
+  /** Counts a chunk as sent. A receiver that was caught up starts its stall clock now. */
+  sent() {
+    const now = Date.now();
+    for (const r of this.receivers.values()) if (this.chunksAcked(r) === this.chunksSent) r.lastAck = now;
+    this.chunksSent++;
+  }
+
   /** Whether a chunk may go out: fewer than WINDOW unacknowledged chunks for every receiver. */
   canSend(): boolean {
     for (const r of this.receivers.values()) if (this.chunksSent - this.chunksAcked(r) >= WINDOW) return false;
@@ -104,7 +112,9 @@ class Outgoing {
 
   private checkStalled() {
     const now = Date.now();
-    for (const [id, r] of this.receivers) if (!this.complete(r) && now - r.lastAck > this.stallMs) this.drop(id);
+    // Only a receiver that owes acks can stall; one that is caught up waits on the others.
+    for (const [id, r] of this.receivers)
+      if (this.chunksAcked(r) < this.chunksSent && now - r.lastAck > this.stallMs) this.drop(id);
   }
 
   poke() {
@@ -201,7 +211,7 @@ export class Transfers implements TransferHooks, Sender {
           const buf = new Uint8Array(len);
           readFully(fd, buf, offset);
           const header = out.member.header("chunk", { file: f.entry.id, offset });
-          out.chunksSent++;
+          out.sent();
           inFlight.push(out.member.sendFrame(out.member.frame(header, buf), CONTROL_TIMEOUT_MS, true).catch(() => out.end()));
           if (inFlight.length > 64) await Promise.all(inFlight.splice(0, 32));
         }

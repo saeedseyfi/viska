@@ -44,7 +44,7 @@ export function readLockPid(path: string): number | null {
   return Number.isInteger(pid) && pid > 0 && alive(pid) ? pid : null;
 }
 
-export function startDaemon(opts: DaemonOptions & { lock?: boolean }): RunningDaemon {
+export function startDaemon(opts: DaemonOptions & { lock?: boolean; transferStallMs?: number }): RunningDaemon {
   const store = new Store(opts.home);
   store.init();
   const lockPath = store.path("daemon.lock");
@@ -56,7 +56,7 @@ export function startDaemon(opts: DaemonOptions & { lock?: boolean }): RunningDa
   rmSync(socket, { force: true });
 
   const daemon = new Daemon(opts);
-  const transfers = new Transfers();
+  const transfers = new Transfers(opts.transferStallMs);
   daemon.setTransferHooks(transfers);
   daemon.start();
   const server = Bun.serve({
