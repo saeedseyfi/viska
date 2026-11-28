@@ -258,7 +258,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/SendResult"
         "400":
-          description: "`bad_request`, or `file_not_found`: a path in `files` does not exist or cannot be read."
+          description: "`bad_request`; `bad_name`: a handle or thread name is not valid; or `file_not_found`: a path in `files` does not exist or cannot be read."
           content:
             application/json:
               schema:

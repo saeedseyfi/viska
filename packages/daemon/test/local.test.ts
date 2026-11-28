@@ -1,7 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { MAX_TEXT } from "@viska/protocol";
-import { cleanup, Layout, memberPath as M, testDaemon, until } from "../src/testing";
+import { startDaemon } from "../src/run";
+import { cleanup, Layout, memberPath as M, testDaemon, tmp, until } from "../src/testing";
 
 describe("local threads", () => {
   const d = testDaemon();
@@ -99,5 +100,21 @@ test("a thread file that is not JSON is skipped at start", async () => {
   } finally {
     await d.stop();
     cleanup(d.home);
+  }
+});
+
+test("a key file that is not JSON stops the start and stays as it is", async () => {
+  const home = tmp("viska-d-");
+  try {
+    const key = new Layout(home).init().key;
+    writeFileSync(key, "{not json");
+    expect(() => startDaemon({ home, log: () => {} })).toThrow();
+    expect(readFileSync(key, "utf8")).toBe("{not json");
+    // The failed start released the lock: with the bad file gone, the daemon starts.
+    rmSync(key);
+    const running = startDaemon({ home, log: () => {} });
+    await running.stop();
+  } finally {
+    cleanup(home);
   }
 });
