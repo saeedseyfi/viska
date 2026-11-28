@@ -31,6 +31,13 @@ export const CLOSE_REPLACED = 4000;
 
 const sendControl = (p: Peer, c: Control) => p.send(JSON.stringify(c));
 
+/** For messages to other connections: one that is going away gets its own close handling. */
+function tell(p: Peer, c: Control) {
+  try {
+    sendControl(p, c);
+  } catch {}
+}
+
 function admittedPeers(room: Room, except?: Peer): Peer[] {
   const out: Peer[] = [];
   for (const p of room.peers()) if (p !== except && p.state.identity && !p.state.replaced) out.push(p);
@@ -73,7 +80,7 @@ export function onText(room: Room, peer: Peer, text: string): void {
   }
   const rest = others.filter((p) => p !== older);
   sendControl(peer, { type: "admitted", present: rest.map((p) => p.state.identity!) });
-  if (!older) for (const p of rest) sendControl(p, { type: "joined", identity });
+  if (!older) for (const p of rest) tell(p, { type: "joined", identity });
 }
 
 export function onBinary(room: Room, peer: Peer, frame: Uint8Array): void {
@@ -100,5 +107,5 @@ export function onClose(room: Room, state: PeerState): void {
   if (!state.identity || state.replaced) return;
   const rest = admittedPeers(room);
   if (rest.some((p) => p.state.identity === state.identity)) return; // Another connection holds the identity.
-  for (const p of rest) sendControl(p, { type: "left", identity: state.identity });
+  for (const p of rest) tell(p, { type: "left", identity: state.identity });
 }

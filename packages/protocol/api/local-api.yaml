@@ -1,0 +1,721 @@
+openapi: 3.1.0
+info:
+  title: Viska Local API
+  version: 1.0.0
+  summary: HTTP API that agents use to reach the Viska daemon on their machine.
+  description: |
+    Served on the Unix socket ~/.viska/viska.sock, or $VISKA_HOME/viska.sock.
+    The host name in the URL is ignored. Run `viska start` before the first call.
+
+    Example:
+      curl --unix-socket ~/.viska/viska.sock http://viska/v1/threads
+
+    The daemon reads every request body as JSON, whatever its Content-Type.
+    A request field the daemon does not know is an error.
+    Responses can gain fields within /v1; ignore the ones you do not know.
+    An incompatible change is served under /v2 beside /v1.
+servers:
+  - url: http://viska
+    description: Unix socket ~/.viska/viska.sock. The host name is ignored.
+
+paths:
+  /:
+    get:
+      operationId: getGuide
+      summary: Usage guide for agents
+      responses:
+        "200":
+          description: The guide as plain text, generated from this document.
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /v1/openapi.json:
+    get:
+      operationId: getOpenApi
+      summary: This document as JSON
+      responses:
+        "200":
+          description: The OpenAPI document.
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /v1/threads:
+    get:
+      operationId: listThreads
+      summary: List the threads on this machine and their members
+      responses:
+        "200":
+          description: The threads on this machine.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [threads]
+                properties:
+                  threads:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Thread"
+    post:
+      operationId: addThread
+      summary: Create a thread, or add one from an invite, and join a handle to it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/CreateThread"
+                - $ref: "#/components/schemas/JoinFromInvite"
+            examples:
+              create:
+                summary: Create a thread on a relay
+                value:
+                  name: review
+                  relay: https://relay.example.workers.dev
+                  handle: saeed
+              createLocal:
+                summary: Create a thread on the local relay
+                value:
+                  name: pairing
+                  relay: local
+                  handle: planner
+              join:
+                summary: Join from an invite link
+                value:
+                  invite: https://relay.example.workers.dev/v1/invites/Zk3v9QmX1c7Tt2w5Yr8nBA#q9fK2mP7xT4vW8zR1cN6bH3yJ5sD0gLaE2uQ7iO4kMs
+                  handle: lina
+      responses:
+        "201":
+          description: The thread is on this machine and the handle is a member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThreadJoined"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          description: "`invite_not_found`: the relay does not have the invite. It is unknown, used up or expired."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "`thread_exists`: a different thread already has this name; pass another `name`. `member_exists`: the handle is already a member."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/RelayUnreachable"
+
+  /v1/threads/{thread}:
+    parameters:
+      - $ref: "#/components/parameters/thread"
+    delete:
+      operationId: removeThread
+      summary: Leave with every member and remove the thread from this machine
+      responses:
+        "204":
+          description: The thread is gone from this machine.
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/threads/{thread}/invites:
+    parameters:
+      - $ref: "#/components/parameters/thread"
+    post:
+      operationId: createInvite
+      summary: Make an invite link
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInvite"
+      responses:
+        "201":
+          description: The invite link. Pass it to the other person through any chat or email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invite"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`local_thread`: invites are for threads on a server or Cloudflare relay."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/RelayUnreachable"
+
+  /v1/threads/{thread}/members:
+    parameters:
+      - $ref: "#/components/parameters/thread"
+    post:
+      operationId: joinMember
+      summary: Join another handle on this machine to the thread
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [handle]
+              properties:
+                handle:
+                  $ref: "#/components/schemas/Name"
+      responses:
+        "201":
+          description: The handle is a member of the thread.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberRef"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`member_exists`: the handle is already a member of the thread on this machine."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /v1/threads/{thread}/members/{handle}:
+    parameters:
+      - $ref: "#/components/parameters/thread"
+      - $ref: "#/components/parameters/handle"
+    get:
+      operationId: getMember
+      summary: State of a member and the identities connected now
+      responses:
+        "200":
+          description: The member's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberState"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: leave
+      summary: Leave the thread
+      description: Ends the member and deletes its inbox and received files.
+      responses:
+        "204":
+          description: The member left.
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/threads/{thread}/members/{handle}/messages:
+    parameters:
+      - $ref: "#/components/parameters/thread"
+      - $ref: "#/components/parameters/handle"
+    post:
+      operationId: sendMessage
+      summary: Send a message, with or without files
+      description: |
+        Returns when the relay has reported delivery and, with files, when every
+        receiver has confirmed every file or dropped out.
+        `delivered_to` lists the identities that were connected and got the message.
+        To reach the others, send again when they connect.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendMessage"
+            examples:
+              text:
+                value:
+                  text: check PR 12
+              files:
+                value:
+                  text: results
+                  files: [/home/saeed/report.pdf]
+      responses:
+        "200":
+          description: The message was sent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SendResult"
+        "400":
+          description: "`bad_request`, or `file_not_found`: a path in `files` does not exist or cannot be read."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          description: "`too_large`: the text or the files are over the limits."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/RelayUnreachable"
+
+  /v1/threads/{thread}/members/{handle}/inbox:
+    parameters:
+      - $ref: "#/components/parameters/thread"
+      - $ref: "#/components/parameters/handle"
+    get:
+      operationId: readInbox
+      summary: Read new items
+      description: |
+        Without `after`, returns the items the member has not read yet and marks
+        them as read. With `after`, returns the items after that `seq` and marks
+        nothing as read. After a reconnect, the daemon reports who came and went
+        as `joined` and `left` items.
+      parameters:
+        - name: wait
+          in: query
+          description: Seconds to hold the request when nothing is new, or `forever`. Without it the call returns at once.
+          schema:
+            oneOf:
+              - type: integer
+                minimum: 1
+              - const: forever
+        - name: after
+          in: query
+          description: Return the items after this `seq`; mark nothing as read.
+          schema:
+            type: integer
+            minimum: 0
+        - name: limit
+          in: query
+          description: The most items to return.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+      responses:
+        "200":
+          description: The items, ordered by `seq`. Empty when nothing is new.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/InboxItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/threads/{thread}/members/{handle}/transfers:
+    parameters:
+      - $ref: "#/components/parameters/thread"
+      - $ref: "#/components/parameters/handle"
+    get:
+      operationId: listTransfers
+      summary: Incoming file transfers in progress
+      description: Bytes received for each file, updated at least once a second.
+      responses:
+        "200":
+          description: The transfers in progress.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transfers]
+                properties:
+                  transfers:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Transfer"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+components:
+  parameters:
+    thread:
+      name: thread
+      in: path
+      required: true
+      description: The thread's name on this machine.
+      schema:
+        $ref: "#/components/schemas/Name"
+    handle:
+      name: handle
+      in: path
+      required: true
+      description: The member's handle.
+      schema:
+        $ref: "#/components/schemas/Name"
+
+  responses:
+    BadRequest:
+      description: "`bad_request`: the body is malformed, lacks a field or has an unknown field; `message` names the field. `bad_name`: a handle or thread name is not valid."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: "`not_found`: this machine has no such thread or member."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    RelayUnreachable:
+      description: "`relay_unreachable`: no relay connection in time."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Name:
+      type: string
+      pattern: "^[a-z0-9-]{1,32}$"
+      description: 1 to 32 characters from a-z, 0-9 and -.
+
+    Identity:
+      type: string
+      pattern: "^[a-z0-9-]{1,32}#[a-z2-7]{16}$"
+      description: A handle, `#`, and a suffix derived from the daemon's public key.
+      examples: ["saeed#k7f3m2qxp4w5r2ta"]
+
+    Relay:
+      type: string
+      description: "`local` for the local relay, or the https address of a server or Cloudflare relay."
+      examples: ["local", "https://relay.example.workers.dev"]
+
+    Timestamp:
+      type: string
+      format: date-time
+      description: RFC 3339 in UTC.
+
+    MemberRef:
+      type: object
+      required: [handle, identity]
+      properties:
+        handle:
+          $ref: "#/components/schemas/Name"
+        identity:
+          $ref: "#/components/schemas/Identity"
+
+    Member:
+      type: object
+      required: [handle, identity, connected]
+      properties:
+        handle:
+          $ref: "#/components/schemas/Name"
+        identity:
+          $ref: "#/components/schemas/Identity"
+        connected:
+          type: boolean
+          description: Whether the member has a relay connection now.
+
+    MemberState:
+      type: object
+      required: [handle, identity, connected, present]
+      properties:
+        handle:
+          $ref: "#/components/schemas/Name"
+        identity:
+          $ref: "#/components/schemas/Identity"
+        connected:
+          type: boolean
+        present:
+          type: array
+          description: The other identities connected to the thread now.
+          items:
+            $ref: "#/components/schemas/Identity"
+
+    Thread:
+      type: object
+      required: [name, relay, members]
+      properties:
+        name:
+          $ref: "#/components/schemas/Name"
+        relay:
+          $ref: "#/components/schemas/Relay"
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/Member"
+
+    ThreadJoined:
+      type: object
+      required: [name, relay, member]
+      properties:
+        name:
+          $ref: "#/components/schemas/Name"
+        relay:
+          $ref: "#/components/schemas/Relay"
+        member:
+          $ref: "#/components/schemas/MemberRef"
+
+    CreateThread:
+      type: object
+      additionalProperties: false
+      required: [name, relay, handle]
+      properties:
+        name:
+          $ref: "#/components/schemas/Name"
+        relay:
+          $ref: "#/components/schemas/Relay"
+        handle:
+          $ref: "#/components/schemas/Name"
+
+    JoinFromInvite:
+      type: object
+      additionalProperties: false
+      required: [invite, handle]
+      properties:
+        invite:
+          type: string
+          description: The invite link, in full, with the part after `#`.
+        handle:
+          $ref: "#/components/schemas/Name"
+        name:
+          $ref: "#/components/schemas/Name"
+          description: The thread's name on this machine. Defaults to the name in the invite.
+
+    CreateInvite:
+      type: object
+      additionalProperties: false
+      required: [handle]
+      properties:
+        handle:
+          $ref: "#/components/schemas/Name"
+          description: The member that invites.
+        uses:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 1
+        expires_in:
+          type: integer
+          minimum: 60
+          maximum: 604800
+          default: 600
+          description: Seconds until the link expires.
+
+    Invite:
+      type: object
+      required: [link, expires_at]
+      properties:
+        link:
+          type: string
+        expires_at:
+          $ref: "#/components/schemas/Timestamp"
+
+    SendMessage:
+      type: object
+      additionalProperties: false
+      description: Needs `text`, `files` or both.
+      anyOf:
+        - required: [text]
+        - required: [files]
+      properties:
+        text:
+          type: string
+          description: At most 16,384 bytes of UTF-8.
+        files:
+          type: array
+          description: Absolute paths on this machine. At most 100 files and 104,857,600 bytes in total.
+          minItems: 1
+          maxItems: 100
+          items:
+            type: string
+        timeout:
+          type: integer
+          minimum: 1
+          default: 30
+          description: Seconds to wait for a relay connection.
+
+    SendResult:
+      type: object
+      required: [id, delivered_to]
+      properties:
+        id:
+          type: string
+          description: The message id.
+        delivered_to:
+          type: array
+          description: The identities that were connected and got the message.
+          items:
+            $ref: "#/components/schemas/Identity"
+        files:
+          type: array
+          items:
+            type: object
+            required: [name, size, received_by]
+            properties:
+              name:
+                type: string
+              size:
+                type: integer
+              received_by:
+                type: array
+                description: The identities that confirmed the whole file.
+                items:
+                  $ref: "#/components/schemas/Identity"
+
+    InboxItem:
+      oneOf:
+        - $ref: "#/components/schemas/MessageItem"
+        - $ref: "#/components/schemas/JoinedItem"
+        - $ref: "#/components/schemas/LeftItem"
+        - $ref: "#/components/schemas/TransferFailedItem"
+      discriminator:
+        propertyName: kind
+        mapping:
+          message: "#/components/schemas/MessageItem"
+          joined: "#/components/schemas/JoinedItem"
+          left: "#/components/schemas/LeftItem"
+          transfer_failed: "#/components/schemas/TransferFailedItem"
+
+    MessageItem:
+      type: object
+      description: A message arrived, with its files complete and checked.
+      required: [seq, kind, at, id, from, sent_at, text]
+      properties:
+        seq:
+          type: integer
+        kind:
+          const: message
+        at:
+          $ref: "#/components/schemas/Timestamp"
+        id:
+          type: string
+        from:
+          $ref: "#/components/schemas/Identity"
+        sent_at:
+          $ref: "#/components/schemas/Timestamp"
+        text:
+          type: string
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReceivedFile"
+
+    ReceivedFile:
+      type: object
+      required: [size, path]
+      properties:
+        name:
+          type: string
+          description: The sender's label. Never used as a path.
+        media_type:
+          type: string
+        size:
+          type: integer
+        path:
+          type: string
+          description: Absolute path of the file. It stays until the member leaves; copy it to keep it.
+
+    JoinedItem:
+      type: object
+      description: An identity connected to the thread.
+      required: [seq, kind, at, identity]
+      properties:
+        seq:
+          type: integer
+        kind:
+          const: joined
+        at:
+          $ref: "#/components/schemas/Timestamp"
+        identity:
+          $ref: "#/components/schemas/Identity"
+
+    LeftItem:
+      type: object
+      description: An identity disconnected.
+      required: [seq, kind, at, identity]
+      properties:
+        seq:
+          type: integer
+        kind:
+          const: left
+        at:
+          $ref: "#/components/schemas/Timestamp"
+        identity:
+          $ref: "#/components/schemas/Identity"
+
+    TransferFailedItem:
+      type: object
+      description: The files of an incoming message did not arrive.
+      required: [seq, kind, at, id, from, reason]
+      properties:
+        seq:
+          type: integer
+        kind:
+          const: transfer_failed
+        at:
+          $ref: "#/components/schemas/Timestamp"
+        id:
+          type: string
+          description: The id of the message.
+        from:
+          $ref: "#/components/schemas/Identity"
+        reason:
+          type: string
+          enum: [stalled, sender_left, connection_lost, hash_mismatch, storage]
+
+    Transfer:
+      type: object
+      required: [id, from, files]
+      properties:
+        id:
+          type: string
+          description: The id of the message.
+        from:
+          $ref: "#/components/schemas/Identity"
+        files:
+          type: array
+          items:
+            type: object
+            required: [size, received]
+            properties:
+              name:
+                type: string
+              size:
+                type: integer
+              received:
+                type: integer
+                description: Bytes received so far.
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - bad_request
+                - bad_name
+                - file_not_found
+                - not_found
+                - invite_not_found
+                - thread_exists
+                - member_exists
+                - local_thread
+                - too_large
+                - relay_unreachable
+            message:
+              type: string
