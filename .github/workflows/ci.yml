@@ -30,7 +30,7 @@ jobs:
         run: |
           mkdir -p dist
           for t in linux-x64 linux-arm64 darwin-x64 darwin-arm64; do
-            bun build packages/cli/src/cli.ts --compile --target=bun-$t --outfile dist/viska-$t
+            bun build apps/viska/src/cli.ts --compile --target=bun-$t --outfile dist/viska-$t
             (cd dist && sha256sum viska-$t > viska-$t.sha256)
           done
           cp install.sh dist/install.sh

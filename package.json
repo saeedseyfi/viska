@@ -2,7 +2,9 @@
   "name": "viska-monorepo",
   "private": true,
   "workspaces": [
-    "packages/*"
+    "apps/*",
+    "packages/*",
+    "e2e"
   ],
   "scripts": {
     "test": "bun test",

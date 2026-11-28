@@ -1,22 +1,25 @@
-// Checks the package boundaries: every import of another workspace package is declared in package.json,
+// Checks the workspace boundaries (apps/, packages/, e2e): every import of another workspace package is declared in package.json,
 // no file reaches into another package by a relative path, and dependencies follow the layers below.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
-/** Lower layers never import higher ones. */
+/** Lower layers never import higher ones. Apps sit on top of packages; nothing imports an app. */
 const LAYERS: Record<string, number> = {
   "@viska/protocol": 0,
   "@viska/transport": 0,
   "@viska/relay": 1,
   "@viska/relay-server": 2,
-  "@viska/relay-cloudflare": 2,
+  "@viska/relay-cloudflare": 3,
   "@viska/daemon": 2,
   viska: 3,
   "@viska/e2e": 4,
 };
 
 const root = resolve(import.meta.dir, "..");
-const pkgsDir = join(root, "packages");
+const workspaceDirs = [
+  ...["apps", "packages"].flatMap((g) => readdirSync(join(root, g)).map((d) => join(root, g, d))),
+  join(root, "e2e"),
+];
 const problems: string[] = [];
 
 function files(dir: string): string[] {
@@ -27,8 +30,8 @@ function files(dir: string): string[] {
   });
 }
 
-for (const dir of readdirSync(pkgsDir)) {
-  const pkgDir = join(pkgsDir, dir);
+for (const pkgDir of workspaceDirs) {
+  const dir = relative(root, pkgDir);
   const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8"));
   const declared = new Set(Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }));
   const layer = LAYERS[pkg.name];

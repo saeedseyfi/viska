@@ -44,23 +44,23 @@ viska relay --listen 127.0.0.1:8080
 Cloudflare relay, on the free plan:
 
 ```sh
-cd packages/relay-cloudflare
+cd apps/relay-cloudflare
 bunx wrangler deploy
 ```
 
 ## Repository
 
-Each package has one responsibility. Dependencies point down the table; `bun run check-deps` enforces it.
+Apps are what runs; packages are libraries the apps are built from. Dependencies point down the table, and nothing imports an app; `bun run check-deps` enforces it.
 
-| Package | Holds | Depends on |
+| Path | Holds | Depends on |
 | --- | --- | --- |
-| `protocol` | The contracts: wire formats, crypto, limits, test vectors, Local API OpenAPI file. Pure code | |
-| `transport` | Frame pipes: an in-memory pair and a WebSocket client. Knows nothing about Viska | |
-| `relay` | Relay behaviour: admission, forwarding, presence, invite endpoints. Runtime-agnostic | protocol, transport |
-| `relay-server` | Server relay on Bun, with a SQLite invite store | relay |
-| `relay-cloudflare` | Cloudflare relay: a Worker with Durable Objects | relay |
-| `daemon` | Sessions, members, inboxes, file transfer, local relay, Local API | protocol, transport, relay |
-| `cli` | The `viska` binary | daemon, relay-server |
+| `apps/viska` | The `viska` binary: daemon and server relay | daemon, relay-server |
+| `apps/relay-cloudflare` | Cloudflare relay: a Worker with Durable Objects | relay |
+| `packages/daemon` | Sessions, members, inboxes, file transfer, local relay, Local API | protocol, transport, relay |
+| `packages/relay-server` | Server relay on Bun, with a SQLite invite store | relay |
+| `packages/relay` | Relay behaviour: admission, forwarding, presence, invite endpoints. Runtime-agnostic | protocol, transport |
+| `packages/transport` | Frame pipes: an in-memory pair and a WebSocket client. Knows nothing about Viska | |
+| `packages/protocol` | The contracts: wire formats, crypto, limits, test vectors, Local API OpenAPI file. Pure code | |
 | `e2e` | Tests across packages, and relay conformance against any relay | all |
 
 ## Develop
@@ -70,9 +70,9 @@ bun install
 bun test
 bun run typecheck
 bun run check-deps
-bun build packages/cli/src/cli.ts --compile --outfile viska
+bun build apps/viska/src/cli.ts --compile --outfile viska
 ```
 
-To run the conformance tests against the Cloudflare relay, start `bunx wrangler dev --port 8788` in `packages/relay-cloudflare` and run `VISKA_TEST_RELAY=http://127.0.0.1:8788 VISKA_TEST_SKIP_HELLO_TIMEOUT=1 bun test`. Against a deployed relay, leave out `VISKA_TEST_SKIP_HELLO_TIMEOUT`.
+To run the conformance tests against the Cloudflare relay, start `bunx wrangler dev --port 8788` in `apps/relay-cloudflare` and run `VISKA_TEST_RELAY=http://127.0.0.1:8788 VISKA_TEST_SKIP_HELLO_TIMEOUT=1 bun test`. Against a deployed relay, leave out `VISKA_TEST_SKIP_HELLO_TIMEOUT`.
 
 Releases are built by CI when a `v*` tag is pushed.

@@ -9,7 +9,19 @@
         "typescript": "^5.6.0",
       },
     },
-    "packages/cli": {
+    "apps/relay-cloudflare": {
+      "name": "@viska/relay-cloudflare",
+      "version": "0.1.0",
+      "dependencies": {
+        "@viska/protocol": "workspace:*",
+        "@viska/relay": "workspace:*",
+      },
+      "devDependencies": {
+        "@cloudflare/workers-types": "^4.20251101.0",
+        "wrangler": "^4.0.0",
+      },
+    },
+    "apps/viska": {
       "name": "viska",
       "version": "0.1.0",
       "bin": {
@@ -20,22 +32,22 @@
         "@viska/relay-server": "workspace:*",
       },
     },
-    "packages/daemon": {
-      "name": "@viska/daemon",
-      "version": "0.1.0",
-      "dependencies": {
-        "@viska/protocol": "workspace:*",
-        "@viska/relay": "workspace:*",
-        "@viska/transport": "workspace:*",
-      },
-    },
-    "packages/e2e": {
+    "e2e": {
       "name": "@viska/e2e",
       "version": "0.1.0",
       "dependencies": {
         "@viska/daemon": "workspace:*",
         "@viska/protocol": "workspace:*",
         "@viska/relay-server": "workspace:*",
+        "@viska/transport": "workspace:*",
+      },
+    },
+    "packages/daemon": {
+      "name": "@viska/daemon",
+      "version": "0.1.0",
+      "dependencies": {
+        "@viska/protocol": "workspace:*",
+        "@viska/relay": "workspace:*",
         "@viska/transport": "workspace:*",
       },
     },
@@ -58,18 +70,6 @@
       "dependencies": {
         "@viska/protocol": "workspace:*",
         "@viska/transport": "workspace:*",
-      },
-    },
-    "packages/relay-cloudflare": {
-      "name": "@viska/relay-cloudflare",
-      "version": "0.1.0",
-      "dependencies": {
-        "@viska/protocol": "workspace:*",
-        "@viska/relay": "workspace:*",
-      },
-      "devDependencies": {
-        "@cloudflare/workers-types": "^4.20251101.0",
-        "wrangler": "^4.0.0",
       },
     },
     "packages/relay-server": {
@@ -251,13 +251,13 @@
 
     "@viska/daemon": ["@viska/daemon@workspace:packages/daemon"],
 
-    "@viska/e2e": ["@viska/e2e@workspace:packages/e2e"],
+    "@viska/e2e": ["@viska/e2e@workspace:e2e"],
 
     "@viska/protocol": ["@viska/protocol@workspace:packages/protocol"],
 
     "@viska/relay": ["@viska/relay@workspace:packages/relay"],
 
-    "@viska/relay-cloudflare": ["@viska/relay-cloudflare@workspace:packages/relay-cloudflare"],
+    "@viska/relay-cloudflare": ["@viska/relay-cloudflare@workspace:apps/relay-cloudflare"],
 
     "@viska/relay-server": ["@viska/relay-server@workspace:packages/relay-server"],
 
@@ -371,7 +371,7 @@
 
     "unenv": ["unenv@2.0.0-rc.24", "", { "dependencies": { "pathe": "^2.0.3" } }, "sha512-i7qRCmY42zmCwnYlh9H2SvLEypEFGye5iRmEMKjcGi7zk9UquigRjFtTLz0TYqr0ZGLZhaMHl/foy1bZR+Cwlw=="],
 
-    "viska": ["viska@workspace:packages/cli"],
+    "viska": ["viska@workspace:apps/viska"],
 
     "web-streams-polyfill": ["web-streams-polyfill@4.0.0-beta.3", "", {}, "sha512-QW95TCTaHmsYfHDybGMwO5IJIM93I/6vTRk+daHTWFPhwh+C8Cg7j7XyKrwrj8Ib6vYXe0ocYNrmzY4xAAN6ug=="],
 
