@@ -1,6 +1,7 @@
 // A member's inbox: items with a seq, a read cursor, and waiters for long reads.
 import { nowRfc3339 } from "@viska/protocol";
-import type { Store } from "./state/store";
+import { appendLine, readLines } from "./state/files";
+import type { MemberState } from "./state/member-state";
 import type { FailReason, ReceivedFile } from "./transfer/incoming";
 
 export type InboxItem =
@@ -22,15 +23,12 @@ export type NewItem = DistributiveOmit<InboxItem, "seq" | "at">;
 export class Inbox {
   private items: InboxItem[] = [];
   private waiters = new Set<() => void>();
-  cursor = 0;
 
   constructor(
-    private store: Store,
-    private dir: string[],
-    cursor: number,
+    private path: string,
+    private state: MemberState,
   ) {
-    this.cursor = cursor;
-    for (const line of store.readLines(...dir, "inbox.jsonl")) {
+    for (const line of readLines(path)) {
       try {
         this.items.push(JSON.parse(line));
       } catch {
@@ -46,15 +44,13 @@ export class Inbox {
   add(item: NewItem): InboxItem {
     const { kind, ...rest } = item;
     const full = { seq: this.lastSeq + 1, kind, at: nowRfc3339(), ...rest } as InboxItem;
-    this.store.append(JSON.stringify(full), ...this.dir, "inbox.jsonl");
+    appendLine(this.path, JSON.stringify(full));
     this.items.push(full);
     for (const w of this.waiters) w();
     return full;
   }
 
-  /** Items after `after`, at most `limit`. */
   slice(after: number, limit: number): InboxItem[] {
-    // Items are ordered by seq; find the first one after `after`.
     let lo = 0;
     let hi = this.items.length;
     while (lo < hi) {
@@ -70,13 +66,13 @@ export class Inbox {
    * Waits up to `waitMs` (Infinity for forever) when nothing is new.
    */
   async read(opts: { after?: number; limit: number; waitMs: number; signal?: AbortSignal }): Promise<InboxItem[]> {
-    const from = () => opts.after ?? this.cursor;
+    const from = () => opts.after ?? this.state.cursor;
     let items = this.slice(from(), opts.limit);
     if (items.length === 0 && opts.waitMs > 0) {
       await this.waitForNew(opts.waitMs, opts.signal);
       items = this.slice(from(), opts.limit);
     }
-    if (opts.after === undefined && items.length > 0) this.cursor = items.at(-1)!.seq;
+    if (opts.after === undefined && items.length > 0) this.state.cursor = items.at(-1)!.seq;
     return items;
   }
 
@@ -95,7 +91,6 @@ export class Inbox {
     });
   }
 
-  /** Wakes every waiter, for a member that leaves. */
   close(): void {
     for (const w of [...this.waiters]) w();
   }

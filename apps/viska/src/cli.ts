@@ -1,9 +1,8 @@
 #!/usr/bin/env bun
 // viska: daemon and relay for messaging between agents.
-import { openSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { readLockPid, startDaemon, Store, viskaHome } from "@viska/daemon";
+import { DaemonProcess, runDaemon } from "@viska/daemon";
 import { startRelayServer } from "@viska/relay-server";
 import pkg from "../package.json";
 
@@ -14,109 +13,56 @@ const USAGE = `usage:
   viska relay --listen <host:port> [--data <dir>]
   viska --version`;
 
-const store = () => new Store(viskaHome());
-const socketPath = () => store().path("viska.sock");
-const lockPath = () => store().path("daemon.lock");
+const home = process.env.VISKA_HOME || join(homedir(), ".viska");
 
-async function apiAnswers(): Promise<any | null> {
-  try {
-    const r = await fetch("http://viska/v1/threads", { unix: socketPath(), signal: AbortSignal.timeout(2000) } as RequestInit);
-    return r.ok ? await r.json() : null;
-  } catch {
-    return null;
-  }
-}
+/** This program's `daemon` entry. A compiled binary runs its embedded entry; `bun cli.ts` needs the script path. */
+const daemonCommand = () =>
+  Bun.main.startsWith("/$bunfs/") || Bun.main.startsWith("B:\\~BUN") ? [process.execPath, "daemon"] : [process.execPath, Bun.main, "daemon"];
 
-function selfCommand(): string[] {
-  // A compiled binary runs its embedded entry; `bun cli.ts` needs the script path.
-  return Bun.main.startsWith("/$bunfs/") || Bun.main.startsWith("B:\\~BUN") ? [process.execPath] : [process.execPath, Bun.main];
-}
+const daemon = () => new DaemonProcess(home, daemonCommand());
 
 async function start(): Promise<number> {
-  if (readLockPid(lockPath()) && (await apiAnswers())) {
-    console.log(socketPath());
+  const d = daemon();
+  if (await d.start()) {
+    console.log(d.layout.socket);
     return 0;
   }
-  const s = store();
-  s.init();
-  const log = openSync(s.path("daemon.log"), "a", 0o600);
-  const child = Bun.spawn([...selfCommand(), "daemon"], {
-    stdin: "ignore",
-    stdout: log,
-    stderr: log,
-    env: { ...process.env, VISKA_HOME: viskaHome() },
-    detached: true,
-  } as Parameters<typeof Bun.spawn>[1]);
-  child.unref();
-  const end = Date.now() + 10_000;
-  while (Date.now() < end) {
-    if (await apiAnswers()) {
-      console.log(socketPath());
-      return 0;
-    }
-    if (child.exitCode !== null && !readLockPid(lockPath())) break;
-    await Bun.sleep(50);
-  }
-  console.error(`viska: the daemon did not start; see ${s.path("daemon.log")}`);
+  console.error(`viska: the daemon did not start; see ${d.layout.log}`);
   return 1;
 }
 
 async function stop(): Promise<number> {
-  const pid = readLockPid(lockPath());
-  if (!pid) {
-    console.log("not running");
-    return 0;
-  }
-  process.kill(pid, "SIGTERM");
-  const end = Date.now() + 10_000;
-  while (Date.now() < end) {
-    if (!readLockPid(lockPath())) {
-      console.log("stopped");
-      return 0;
-    }
-    await Bun.sleep(50);
-  }
-  console.error(`viska: the daemon with pid ${pid} did not stop`);
-  return 1;
-}
-
-async function status(): Promise<number> {
-  const pid = readLockPid(lockPath());
-  const threads = pid ? await apiAnswers() : null;
-  if (!threads) {
-    console.log("not running");
+  const r = await daemon().stop();
+  if (!r.stopped) {
+    console.error("viska: the daemon did not stop");
     return 1;
   }
-  const members = threads.threads.reduce((n: number, t: any) => n + t.members.length, 0);
-  console.log(`running, pid ${pid}, version ${pkg.version}, ${members} member${members === 1 ? "" : "s"}`);
+  console.log(r.wasRunning ? "stopped" : "not running");
   return 0;
 }
 
-async function daemon(): Promise<number> {
-  process.umask(0o077);
-  let running: ReturnType<typeof startDaemon>;
+async function status(): Promise<number> {
+  const s = await daemon().status();
+  if (!s.running) {
+    console.log("not running");
+    return 1;
+  }
+  console.log(`running, pid ${s.pid}, version ${pkg.version}, ${s.members} member${s.members === 1 ? "" : "s"}`);
+  return 0;
+}
+
+async function runDaemonHere(): Promise<number> {
   try {
-    running = startDaemon({ home: viskaHome() });
+    return await runDaemon(home, pkg.version);
   } catch (e) {
     console.error(`viska daemon: ${(e as Error).message}`);
     return 1;
   }
-  running.daemon.log(`daemon ${pkg.version} pid ${process.pid} listening on ${running.socket}`);
-  const shutdown = async () => {
-    await running.stop();
-    process.exit(0);
-  };
-  process.on("SIGTERM", shutdown);
-  process.on("SIGINT", shutdown);
-  process.on("SIGHUP", () => {});
-  process.on("uncaughtException", (e) => running.daemon.log(`uncaught: ${e.stack ?? e}`));
-  process.on("unhandledRejection", (e) => running.daemon.log(`unhandled rejection: ${(e as Error)?.stack ?? e}`));
-  return new Promise(() => {}); // Runs until a signal.
 }
 
 async function relay(args: string[]): Promise<number> {
   let listen: string | undefined;
-  let data = join(homedir(), ".viska", "relay");
+  let data = join(home, "relay");
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--listen" && args[i + 1]) listen = args[++i];
     else if (args[i] === "--data" && args[i + 1]) data = args[++i]!;
@@ -124,7 +70,8 @@ async function relay(args: string[]): Promise<number> {
   }
   const m = listen ? /^(.+):(\d{1,5})$/.exec(listen) : null;
   if (!m) return usage();
-  const r = startRelayServer({ hostname: m[1]!.replace(/^\[|\]$/g, ""), port: Number(m[2]), dataDir: data, log: (s) => console.log(s) });
+  const r = startRelayServer({ hostname: m[1]!.replace(/^\[|\]$/g, ""), port: Number(m[2]), dataDir: data });
+  console.log(`relay listening on ${r.server.hostname}:${r.server.port}`);
   const shutdown = async () => {
     await r.stop();
     process.exit(0);
@@ -155,7 +102,7 @@ async function main(argv: string[]): Promise<number> {
     case "status":
       return status();
     case "daemon":
-      return daemon();
+      return runDaemonHere();
     default:
       return usage();
   }

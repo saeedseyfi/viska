@@ -18,7 +18,7 @@ export type Control =
   | { type: "error"; code: RelayErrorCode | string };
 
 /** The bytes a hello signature covers: viska-hello-v1, LF, thread id, LF, nonce as received. */
-export const helloSigningBytes = (threadId: string, nonce: string): Uint8Array =>
+const helloSigningBytes = (threadId: string, nonce: string): Uint8Array =>
   utf8(`viska-hello-v1\n${threadId}\n${nonce}`);
 
 export function makeHello(
@@ -54,11 +54,29 @@ export function checkHello(threadId: string, nonce: string, msg: unknown): strin
   }
 }
 
-/** Parses a text frame as a control message. Returns null for anything else. */
+const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
+
+/** What each control message must carry. Unknown fields are ignored (5.6). */
+const SHAPES: Record<Control["type"], (m: Record<string, unknown>) => boolean> = {
+  challenge: (m) => typeof m.nonce === "string",
+  hello: (m) => typeof m.v === "number" && typeof m.identity === "string" && typeof m.key === "string" && typeof m.sig === "string",
+  admitted: (m) => strings(m.present),
+  joined: (m) => typeof m.identity === "string",
+  left: (m) => typeof m.identity === "string",
+  delivered: (m) => strings(m.to),
+  error: (m) => typeof m.code === "string",
+};
+
+/** Parses a text frame as a control message of a known type. Returns null for anything else (5.6). */
 export function parseControl(text: string): Control | null {
+  let v: unknown;
   try {
-    const v = JSON.parse(text);
-    if (typeof v === "object" && v !== null && typeof v.type === "string") return v as Control;
-  } catch {}
-  return null;
+    v = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof v !== "object" || v === null) return null;
+  const m = v as Record<string, unknown>;
+  const shape = SHAPES[m.type as Control["type"]];
+  return typeof m.type === "string" && Object.hasOwn(SHAPES, m.type) && shape!(m) ? (m as Control) : null;
 }

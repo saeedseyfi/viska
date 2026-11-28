@@ -175,7 +175,7 @@ describe("sending files", () => {
     const result = send([file("x.bin", 6 * MiB).path]);
     await until(() => chunks(lina) === 4);
     const t0 = Date.now();
-    d.running.daemon.getMember("t", "saeed").session.drop();
+    d.running.daemon.getMember("t", "saeed").reconnect();
     const r = await result;
     expect(Date.now() - t0).toBeLessThan(STALL_MS);
     expect(r.files[0]!.received_by).toEqual([]);

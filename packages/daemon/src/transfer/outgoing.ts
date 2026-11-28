@@ -4,8 +4,8 @@ import { closeSync, openSync } from "node:fs";
 import { CHUNK_SIZE, TRANSFER_STALL_MS, TRANSFER_WINDOW } from "@viska/protocol";
 import { readFully, type LocalFile } from "./files";
 
-/** Sends one chunk. Rejects when the chunk cannot go out; that ends the transfer. */
-export type SendChunk = (file: string, offset: number, bytes: Uint8Array) => Promise<unknown>;
+/** Sends one chunk. Resolves false when it did not reach the relay; that ends the transfer. */
+export type SendChunk = (file: string, offset: number, bytes: Uint8Array) => Promise<boolean>;
 
 interface Receiver {
   received: Map<string, number>;
@@ -13,11 +13,8 @@ interface Receiver {
   lastAck: number;
 }
 
-const MAX_IN_FLIGHT = 64;
-
 export class OutgoingTransfer {
   private receivers = new Map<string, Receiver>();
-  /** Identities that confirmed each whole file. */
   private confirmed = new Map<string, Set<string>>();
   private chunksSent = 0;
   private ended = false;
@@ -48,12 +45,11 @@ export class OutgoingTransfer {
     }
   }
 
-  /** The identities that confirmed each file, in the order of the files. */
   receivedBy(): string[][] {
     return this.files.map((f) => [...this.confirmed.get(f.entry.id)!].sort());
   }
 
-  sends(fileId: string): boolean {
+  private sends(fileId: string): boolean {
     return this.confirmed.has(fileId);
   }
 
@@ -79,7 +75,6 @@ export class OutgoingTransfer {
   }
 
   private async pump() {
-    const inFlight: Promise<unknown>[] = [];
     for (const f of this.files) {
       if (f.entry.size === 0) continue;
       const fd = openSync(f.path, "r");
@@ -90,8 +85,7 @@ export class OutgoingTransfer {
           const bytes = new Uint8Array(Math.min(CHUNK_SIZE, f.entry.size - offset));
           readFully(fd, bytes, offset);
           this.countSent();
-          inFlight.push(this.sendChunk(f.entry.id, offset, bytes).catch(() => this.end()));
-          if (inFlight.length > MAX_IN_FLIGHT) await Promise.all(inFlight.splice(0, MAX_IN_FLIGHT / 2));
+          void this.sendChunk(f.entry.id, offset, bytes).then((ok) => ok || this.end());
         }
       } finally {
         closeSync(fd);

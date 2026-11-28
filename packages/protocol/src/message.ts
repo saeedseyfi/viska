@@ -18,6 +18,10 @@ import {
 const MSG_DOMAIN = utf8("viska-msg-v1\n");
 const ID_RE = /^[A-Za-z0-9_-]{22}$/;
 
+export const MESSAGE_TYPES = ["text", "files", "chunk", "ack"] as const;
+export const ACK_ERRORS = ["hash_mismatch", "storage", "stalled"] as const;
+export type AckError = (typeof ACK_ERRORS)[number];
+
 export interface FileEntry {
   id: string;
   size: number;
@@ -30,7 +34,7 @@ export type Body =
   | { type: "text"; body: { text: string } }
   | { type: "files"; body: { text: string; files: FileEntry[] } }
   | { type: "chunk"; body: { file: string; offset: number } }
-  | { type: "ack"; body: { file: string; received: number; error?: "hash_mismatch" | "storage" | "stalled" } };
+  | { type: "ack"; body: { file: string; received: number; error?: AckError } };
 
 export type Header = {
   v: number;
@@ -57,8 +61,27 @@ export function isId(s: unknown): s is string {
 }
 const byteLength = (s: string) => utf8(s).length;
 
+/** The member a message comes from. */
+export interface Sender {
+  identity: string;
+  publicKey: Uint8Array;
+}
+
+/** A header for a new message from `sender` in a thread. */
+export function newHeader(sender: Sender, threadId: string, msg: Body, now = Date.now()): Header {
+  return {
+    v: VERSION,
+    id: newId(),
+    thread: threadId,
+    from: sender.identity,
+    key: b64url(sender.publicKey),
+    sent_at: nowRfc3339(now),
+    ...msg,
+  } as Header;
+}
+
 /** Builds the plaintext: signature, header length, header, payload. */
-export function encodePlaintext(header: Header, payload: Uint8Array, secretKey: Uint8Array): Uint8Array {
+function encodePlaintext(header: Header, payload: Uint8Array, secretKey: Uint8Array): Uint8Array {
   const h = utf8(JSON.stringify(header));
   if (h.length > MAX_HEADER) throw new Error("header too large");
   if (payload.length > MAX_PAYLOAD) throw new Error("payload too large");
@@ -117,7 +140,7 @@ export function openMessage(
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { ok: false, reason: "malformed" };
   const h = raw as Record<string, unknown>;
   if (h.v !== VERSION) return { ok: false, reason: isUint(h.v) ? "version" : "malformed" };
-  if (!["text", "files", "chunk", "ack"].includes(h.type as string)) return { ok: false, reason: "type" };
+  if (!MESSAGE_TYPES.includes(h.type as Body["type"])) return { ok: false, reason: "type" };
   if (!isId(h.id) || !isThreadId(h.thread) || !isIdentity(h.from) || typeof h.key !== "string" || typeof h.sent_at !== "string")
     return { ok: false, reason: "malformed" };
   if (h.thread !== threadId) return { ok: false, reason: "thread" };
@@ -190,13 +213,8 @@ function parseBody(type: Body["type"], raw: unknown, payload: Uint8Array): Body[
     }
     case "ack": {
       if (!isId(b.file) || !isUint(b.received)) return null;
-      if (b.error !== undefined && !["hash_mismatch", "storage", "stalled"].includes(b.error as string)) return null;
-      const out: { file: string; received: number; error?: "hash_mismatch" | "storage" | "stalled" } = {
-        file: b.file,
-        received: b.received,
-      };
-      if (b.error !== undefined) out.error = b.error as "hash_mismatch" | "storage" | "stalled";
-      return out;
+      if (b.error !== undefined && !ACK_ERRORS.includes(b.error as AckError)) return null;
+      return { file: b.file, received: b.received, ...(b.error !== undefined && { error: b.error as AckError }) };
     }
   }
 }

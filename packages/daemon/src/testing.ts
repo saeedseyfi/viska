@@ -2,36 +2,15 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { LocalApiClient } from "./api/client";
 import { startDaemon, type RunningDaemon } from "./run";
 
 export const tmp = (prefix: string) => mkdtempSync(join(tmpdir(), prefix));
 
-export class Api {
-  constructor(public socket: string) {}
-
-  async call(method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> {
-    const res = await fetch(`http://viska${path}`, {
-      method,
-      unix: this.socket,
-      body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
-    } as RequestInit);
-    const text = await res.text();
-    let parsed: any = text;
-    try {
-      parsed = text ? JSON.parse(text) : null;
-    } catch {}
-    return { status: res.status, body: parsed };
-  }
-
-  get = (p: string) => this.call("GET", p);
-  post = (p: string, b: unknown) => this.call("POST", p, b);
-  del = (p: string) => this.call("DELETE", p);
-}
-
 export interface TestDaemon {
   home: string;
   running: RunningDaemon;
-  api: Api;
+  api: LocalApiClient;
   restart(): Promise<void>;
   stop(): Promise<void>;
 }
@@ -43,17 +22,17 @@ export function testDaemon(home = tmp("viska-d-"), extra: Partial<Parameters<typ
     home,
     logs,
     running: startDaemon(opts),
-    api: undefined as unknown as Api,
+    api: undefined as unknown as LocalApiClient,
     async restart() {
       await d.running.stop();
       d.running = startDaemon(opts);
-      d.api = new Api(d.running.socket);
+      d.api = new LocalApiClient(d.running.socket);
     },
     async stop() {
       await d.running.stop();
     },
   };
-  d.api = new Api(d.running.socket);
+  d.api = new LocalApiClient(d.running.socket);
   return d;
 }
 

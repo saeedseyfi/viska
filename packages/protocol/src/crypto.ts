@@ -3,8 +3,8 @@ import { ed25519 } from "@noble/curves/ed25519";
 import { sha256 as nobleSha256 } from "@noble/hashes/sha2";
 import { concat } from "./encoding";
 
-export const NONCE_LENGTH = 24;
-export const TAG_LENGTH = 16;
+const NONCE_LENGTH = 24;
+const TAG_LENGTH = 16;
 export const SEAL_OVERHEAD = NONCE_LENGTH + TAG_LENGTH;
 
 export function randomBytes(n: number): Uint8Array {

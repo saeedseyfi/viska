@@ -9,23 +9,23 @@ import {
   PONG_TIMEOUT_MS,
   RECONNECT_MAX_MS,
   RECONNECT_MIN_MS,
+  type Control,
   type Keypair,
 } from "@viska/protocol";
-import type { Frame, Pipe } from "@viska/transport";
+import type { Pipe } from "@viska/transport";
 import { DaemonError } from "./errors";
 
-/** Opens a pipe to a thread on a relay. */
 export type Dialer = (relay: string, threadId: string) => Pipe;
 
 export interface SessionListener {
-  /** Admitted, with the identities connected now. */
-  admitted(present: string[]): void;
+  /** An identity connected. After a reconnect this also covers those who came while the member was away. */
   joined(identity: string): void;
+  /** An identity disconnected. After a reconnect this also covers those who went while the member was away. */
   left(identity: string): void;
   /** A binary frame from another member, not yet opened. */
   frame(frame: Uint8Array): void;
-  /** The connection ended; `wasAdmitted` tells whether it had been admitted. */
-  disconnected(wasAdmitted: boolean): void;
+  /** An admitted connection ended. */
+  disconnected(): void;
 }
 
 export interface SessionOptions {
@@ -38,15 +38,11 @@ export interface SessionOptions {
   listener: SessionListener;
 }
 
-export interface SendOptions {
-  /** How long to wait for a connection. */
-  timeoutMs: number;
-  /** Resend after a drop (6.5). Off for chunks and acks, whose transfer the drop ends. */
-  resend: boolean;
-}
-
-interface Pending extends SendOptions {
+interface Pending {
   frame: Uint8Array;
+  /** Resend after a drop (6.5). */
+  resend: boolean;
+  timeoutMs: number;
   sent: boolean;
   timer?: ReturnType<typeof setTimeout>;
   resolve(to: string[]): void;
@@ -54,15 +50,17 @@ interface Pending extends SendOptions {
 }
 
 const ADMISSION_TIMEOUT_MS = 15_000;
+const POST_TIMEOUT_MS = 10_000;
 
 export class Session {
   present = new Set<string>();
+  /** Identities connected when the last admitted connection ended, to report the difference after a reconnect. */
+  private lastSeen = new Set<string>();
   private pipe: Pipe | null = null;
   private admitted = false;
   private running = false;
   private backoff = RECONNECT_MIN_MS;
   private pending: Pending[] = [];
-  private connWaiters = new Set<() => void>();
   private timers = new Set<ReturnType<typeof setTimeout>>();
   private pingTimer?: ReturnType<typeof setInterval>;
   private pongTimer?: ReturnType<typeof setTimeout>;
@@ -79,16 +77,21 @@ export class Session {
     this.connect();
   }
 
-  stop(reason = "the member stopped"): void {
+  /** Ends the session. Nothing reaches the listener afterwards. */
+  stop(): void {
     this.running = false;
     for (const t of this.timers) clearTimeout(t);
     this.timers.clear();
-    this.pipe?.close();
+    clearInterval(this.pingTimer);
+    clearTimeout(this.pongTimer);
+    const pipe = this.pipe;
+    this.pipe = null;
+    this.admitted = false;
+    pipe?.close();
     for (const p of this.pending.splice(0)) {
-      if (p.timer) clearTimeout(p.timer);
-      p.reject(new DaemonError("relay_unreachable", reason));
+      clearTimeout(p.timer);
+      p.reject(new DaemonError("relay_unreachable", "the member stopped"));
     }
-    for (const w of [...this.connWaiters]) w();
   }
 
   /** Drops the connection; the session reconnects at once. */
@@ -97,40 +100,40 @@ export class Session {
     this.pipe?.close();
   }
 
-  /** Sends one frame and resolves with the identities of the relay's delivery report. */
-  send(frame: Uint8Array, opts: SendOptions): Promise<string[]> {
+  /**
+   * Sends one frame and resolves with the identities of the relay's delivery report.
+   * Waits up to `timeoutMs` for a connection, and resends the frame if a drop cuts it off (6.5).
+   */
+  send(frame: Uint8Array, timeoutMs: number): Promise<string[]> {
+    return this.queue(frame, timeoutMs, true);
+  }
+
+  /** Sends one frame without resending it after a drop. Resolves false when it did not reach the relay. */
+  post(frame: Uint8Array): Promise<boolean> {
+    return this.queue(frame, POST_TIMEOUT_MS, false).then(
+      () => true,
+      () => false,
+    );
+  }
+
+  private queue(frame: Uint8Array, timeoutMs: number, resend: boolean): Promise<string[]> {
     if (!this.running) return Promise.reject(new DaemonError("not_found", "the member left"));
     return new Promise((resolve, reject) => {
-      const p: Pending = { ...opts, frame, sent: false, resolve, reject };
+      const p: Pending = { frame, resend, timeoutMs, sent: false, resolve, reject };
       this.pending.push(p);
       if (this.admitted) this.transmit(p);
       else this.armTimeout(p);
     });
   }
 
-  async waitConnected(timeoutMs: number): Promise<void> {
-    if (this.admitted) return;
-    await new Promise<void>((resolve) => {
-      const done = () => {
-        this.connWaiters.delete(done);
-        clearTimeout(t);
-        resolve();
-      };
-      const t = setTimeout(done, timeoutMs);
-      this.connWaiters.add(done);
-    });
-    if (!this.admitted) throw new DaemonError("relay_unreachable", "no relay connection in time");
-  }
-
   private transmit(p: Pending) {
-    if (p.timer) clearTimeout(p.timer);
-    p.timer = undefined;
+    clearTimeout(p.timer);
     p.sent = true;
     this.pipe!.send(p.frame);
   }
 
   private armTimeout(p: Pending) {
-    if (p.timer) clearTimeout(p.timer);
+    clearTimeout(p.timer);
     p.timer = setTimeout(() => {
       // Only frames not on the wire are removed, so delivery reports stay in step.
       if (p.sent) return;
@@ -150,27 +153,22 @@ export class Session {
 
   private connect() {
     if (!this.running) return;
-    let pipe: Pipe;
-    try {
-      pipe = this.o.dial(this.o.relay, this.o.threadId);
-    } catch (e) {
-      this.o.log(`${this.o.identity}: dial failed: ${e}`);
-      this.scheduleReconnect();
-      return;
-    }
+    const pipe = this.o.dial(this.o.relay, this.o.threadId);
     this.pipe = pipe;
     const admission = this.later(() => {
       if (this.pipe === pipe && !this.admitted) pipe.close();
     }, ADMISSION_TIMEOUT_MS);
     pipe.listen({
-      frame: (f: Frame) => {
+      frame: (f) => {
         if (this.pipe !== pipe) return;
         if (typeof f !== "string") {
           if (this.admitted) this.o.listener.frame(f);
-          return;
+        } else if (f === PONG) {
+          clearTimeout(this.pongTimer);
+        } else {
+          const c = parseControl(f);
+          if (c) this.onControl(pipe, c, admission);
         }
-        if (f === PONG) return void clearTimeout(this.pongTimer);
-        this.onControl(pipe, f, admission);
       },
       close: () => {
         if (this.pipe === pipe) this.onClosed();
@@ -178,18 +176,16 @@ export class Session {
     });
   }
 
-  private onControl(pipe: Pipe, text: string, admission: ReturnType<typeof setTimeout>) {
-    const c = parseControl(text);
-    if (!c) return;
+  private onControl(pipe: Pipe, c: Control, admission: ReturnType<typeof setTimeout>) {
     const { identity, keypair, threadId, listener } = this.o;
     switch (c.type) {
       case "challenge":
-        if (typeof c.nonce === "string") pipe.send(JSON.stringify(makeHello(threadId, c.nonce, identity, keypair.publicKey, keypair.secretKey)));
+        pipe.send(JSON.stringify(makeHello(threadId, c.nonce, identity, keypair.publicKey, keypair.secretKey)));
         break;
       case "admitted":
         clearTimeout(admission);
         this.timers.delete(admission);
-        this.onAdmitted(Array.isArray(c.present) ? c.present.filter((p) => typeof p === "string") : []);
+        this.onAdmitted(c.present);
         break;
       case "joined":
         if (this.admitted && !this.present.has(c.identity)) {
@@ -200,11 +196,9 @@ export class Session {
       case "left":
         if (this.admitted && this.present.delete(c.identity)) listener.left(c.identity);
         break;
-      case "delivered": {
-        const p = this.pending.shift();
-        if (p) p.resolve(Array.isArray(c.to) ? c.to : []);
+      case "delivered":
+        this.pending.shift()?.resolve(c.to);
         break;
-      }
       case "error":
         this.o.log(`${identity}: relay error ${c.code}`);
         break;
@@ -216,7 +210,8 @@ export class Session {
     this.backoff = RECONNECT_MIN_MS;
     this.present = new Set(present);
     this.o.log(`${this.o.identity}: connected, ${present.length} present`);
-    this.o.listener.admitted(present);
+    for (const id of this.lastSeen) if (!this.present.has(id)) this.o.listener.left(id);
+    for (const id of this.present) if (!this.lastSeen.has(id)) this.o.listener.joined(id);
     // Resend what a drop cut off, in order, before anything new.
     for (const p of this.pending) this.transmit(p);
     this.pingTimer = setInterval(() => {
@@ -228,22 +223,24 @@ export class Session {
         if (this.pipe === pipe) pipe.close();
       }, PONG_TIMEOUT_MS);
     }, PING_INTERVAL_MS);
-    for (const w of [...this.connWaiters]) w();
   }
 
   private onClosed() {
     const wasAdmitted = this.admitted;
     this.pipe = null;
     this.admitted = false;
-    this.present = new Set();
     clearInterval(this.pingTimer);
     clearTimeout(this.pongTimer);
-    if (wasAdmitted) this.o.log(`${this.o.identity}: disconnected`);
-    this.o.listener.disconnected(wasAdmitted);
+    if (wasAdmitted) {
+      this.lastSeen = this.present;
+      this.present = new Set();
+      this.o.log(`${this.o.identity}: disconnected`);
+      this.o.listener.disconnected();
+    }
     const keep: Pending[] = [];
     for (const p of this.pending) {
       if (!p.resend) {
-        if (p.timer) clearTimeout(p.timer);
+        clearTimeout(p.timer);
         p.reject(new DaemonError("relay_unreachable", "the connection dropped"));
         continue;
       }

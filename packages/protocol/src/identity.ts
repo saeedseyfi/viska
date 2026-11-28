@@ -22,8 +22,6 @@ export function identityMatchesKey(identity: string, publicKey: Uint8Array): boo
   return isIdentity(identity) && publicKey.length === 32 && identity.slice(-16) === suffixOf(publicKey);
 }
 
-export const handleOf = (identity: string): string => identity.slice(0, identity.indexOf("#"));
-
 export function newThreadId(): string {
   return crypto.randomUUID().toLowerCase();
 }

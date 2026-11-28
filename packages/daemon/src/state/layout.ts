@@ -1,0 +1,51 @@
+// Where each piece of the daemon's state lives under its home folder (system design: local state).
+import { chmodSync } from "node:fs";
+import { join } from "node:path";
+import { ensureDir, listDir } from "./files";
+
+export class Layout {
+  readonly key: string;
+  readonly known: string;
+  readonly socket: string;
+  readonly lock: string;
+  readonly log: string;
+  readonly threads: string;
+  readonly members: string;
+
+  constructor(readonly home: string) {
+    this.key = join(home, "key.json");
+    this.known = join(home, "known.json");
+    this.socket = join(home, "viska.sock");
+    this.lock = join(home, "daemon.lock");
+    this.log = join(home, "daemon.log");
+    this.threads = join(home, "threads");
+    this.members = join(home, "members");
+  }
+
+  /** Creates the home folder, open to its OS user only. */
+  init(): this {
+    ensureDir(this.home);
+    chmodSync(this.home, 0o700);
+    ensureDir(this.threads);
+    ensureDir(this.members);
+    return this;
+  }
+
+  threadFile = (thread: string) => join(this.threads, `${thread}.thread`);
+  threadNames = () => listDir(this.threads).flatMap((f) => (f.endsWith(".thread") ? [f.slice(0, -".thread".length)] : []));
+  handles = (thread: string) => listDir(this.threadMembers(thread));
+  threadMembers = (thread: string) => join(this.members, thread);
+  member = (thread: string, handle: string) => new MemberLayout(join(this.members, thread, handle));
+}
+
+export class MemberLayout {
+  readonly inbox: string;
+  readonly state: string;
+  readonly files: string;
+
+  constructor(readonly dir: string) {
+    this.inbox = join(dir, "inbox.jsonl");
+    this.state = join(dir, "state.json");
+    this.files = join(dir, "files");
+  }
+}

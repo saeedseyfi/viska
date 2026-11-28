@@ -2,8 +2,8 @@
 import { rmSync } from "node:fs";
 import { createHandler } from "./api/routes";
 import { Daemon, type DaemonOptions } from "./daemon";
+import { Layout } from "./state/layout";
 import { acquireLock } from "./state/lock";
-import { Store } from "./state/store";
 
 export interface RunningDaemon {
   daemon: Daemon;
@@ -11,15 +11,10 @@ export interface RunningDaemon {
   stop(): Promise<void>;
 }
 
-export function startDaemon(opts: DaemonOptions & { lock?: boolean }): RunningDaemon {
-  const store = new Store(opts.home);
-  store.init();
-  const lockPath = store.path("daemon.lock");
-  if (opts.lock !== false) {
-    const l = acquireLock(lockPath);
-    if (!l.ok) throw new Error(`a daemon is already running with pid ${l.pid}`);
-  }
-  const socket = store.path("viska.sock");
+export function startDaemon(opts: DaemonOptions): RunningDaemon {
+  const { lock, socket } = new Layout(opts.home).init();
+  const l = acquireLock(lock);
+  if (!l.ok) throw new Error(`a daemon is already running with pid ${l.pid}`);
   rmSync(socket, { force: true });
 
   const daemon = new Daemon(opts);
@@ -41,7 +36,7 @@ export function startDaemon(opts: DaemonOptions & { lock?: boolean }): RunningDa
       daemon.stop();
       await server.stop(true);
       rmSync(socket, { force: true });
-      if (opts.lock !== false) rmSync(lockPath, { force: true });
+      rmSync(lock, { force: true });
       daemon.log("stopped");
     },
   };

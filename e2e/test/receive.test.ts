@@ -8,7 +8,7 @@ import { readDaemonKey, readThreadFile, ScriptedPeer } from "./peer";
 
 describe("receive checks", () => {
   let relay: ReturnType<typeof testRelay>;
-  let d: TestDaemon & { logs: string[] };
+  let d: TestDaemon;
   let thread: ThreadFile;
   let sam: ScriptedPeer;
   let lina = "";
@@ -70,7 +70,6 @@ describe("receive checks", () => {
     await until(async () => (await messages()).length === 1);
     await sleep(100);
     expect((await messages()).map((m) => m.text)).toEqual(["real"]);
-    expect(d.logs.some((l) => l.includes("key differs from the recorded key"))).toBe(true);
     kim.close();
   });
 

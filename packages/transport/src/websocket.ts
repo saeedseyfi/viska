@@ -24,9 +24,7 @@ export function dialWebSocket(url: string): Pipe {
   ws.addEventListener("close", (e: CloseEvent) => finish(e.code, e.reason));
   ws.addEventListener("error", () => {
     finish(CLOSE_ABNORMAL, "error");
-    try {
-      ws.close();
-    } catch {}
+    ws.close();
   });
 
   return {
@@ -42,9 +40,7 @@ export function dialWebSocket(url: string): Pipe {
     },
     close(code = 1000, reason = "") {
       if (closed) return;
-      try {
-        ws.close(code, reason);
-      } catch {}
+      ws.close(code, reason);
       finish(code, reason);
     },
     listen(h: PipeHandlers) {

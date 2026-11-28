@@ -46,10 +46,11 @@ describe("across machines through a server relay", () => {
   test("text both ways", async () => {
     const s = await d1.api.post(M("review", "saeed", "messages"), { text: "hej" });
     expect(s.body.delivered_to).toEqual([lina]);
-    const got = await d2.api.get(M("review", "lina", "inbox") + "?wait=5");
-    const items = got.body.items.filter((i: any) => i.kind === "message");
-    expect(items.length ? items : (await d2.api.get(M("review", "lina", "inbox") + "?wait=5")).body.items.filter((i: any) => i.kind === "message"))
-      .toMatchObject([{ from: saeed, text: "hej" }]);
+    const got = await until(async () => {
+      const x = await d2.api.get(M("review", "lina", "inbox") + "?after=0");
+      return x.body.items.find((i: any) => i.kind === "message");
+    });
+    expect(got).toMatchObject({ id: s.body.id, from: saeed, text: "hej" });
 
     const back = await d2.api.post(M("review", "lina", "messages"), { text: "hej själv" });
     expect(back.body.delivered_to).toEqual([saeed]);

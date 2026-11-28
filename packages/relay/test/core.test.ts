@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { generateKeypair, identityOf, makeHello, MAX_FRAME, parseControl, type Control, type Keypair } from "@viska/protocol";
 import { memoryPipePair, type Pipe } from "@viska/transport";
-import { RelayHub } from "../src";
+import { onOpen, RelayHub, sweep, type PeerState } from "../src";
 
 /** Opens a pipe to the hub, as a client would. */
 function dial(hub: RelayHub, thread: string): Pipe {
@@ -131,13 +131,30 @@ describe("relay", () => {
     expect(clients[32]!.of("error")).toEqual([{ type: "error", code: "thread_full" }]);
   });
 
-  test("closes a connection with no hello in time", async () => {
-    const hub = new RelayHub(20);
-    let closed = "";
-    dial(hub, THREAD).listen({ frame() {}, close: (_c, r) => (closed = r) });
-    await new Promise((r) => setTimeout(r, 40));
-    expect(closed).toBe("no hello");
-    expect(hub.connectionCount()).toBe(0);
+  test("sweep closes connections with no hello by their deadline, and reports the next one", () => {
+    const fake = () => {
+      let state = {} as PeerState;
+      const p = {
+        closedWith: "",
+        get state() {
+          return state;
+        },
+        setState: (s: PeerState) => void (state = s),
+        send: () => true,
+        close: (_c: number, r: string) => void (p.closedWith = r),
+      };
+      return p;
+    };
+    const early = fake();
+    const late = fake();
+    const room = { threadId: THREAD, peers: () => [early, late] };
+    onOpen(early, 0);
+    onOpen(late, 5_000);
+    expect(sweep(room, 9_999)).toBe(10_000);
+    expect(early.closedWith).toBe("");
+    expect(sweep(room, 10_000)).toBe(15_000);
+    expect(early.closedWith).toBe("no hello");
+    expect(late.closedWith).toBe("");
   });
 
   test("keeps threads apart", async () => {

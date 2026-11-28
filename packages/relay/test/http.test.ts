@@ -1,6 +1,25 @@
 import { describe, expect, test } from "bun:test";
 import { b64url } from "@viska/protocol";
-import { handleHttp, MemoryInviteStore } from "../src";
+import { handleRequest, redeemInvite, type InviteRecord, type InviteStore } from "../src";
+
+/** The relay's invite rules over a Map, as a store would apply them. */
+class MemoryInviteStore implements InviteStore {
+  private invites = new Map<string, InviteRecord>();
+  constructor(private cap = 10_000) {}
+  insert(id: string, r: InviteRecord) {
+    if (this.invites.size >= this.cap) return false;
+    this.invites.set(id, r);
+    return true;
+  }
+  redeem(id: string, now: number) {
+    const { data, keep } = redeemInvite(this.invites.get(id) ?? null, now);
+    if (keep) this.invites.set(id, keep);
+    else this.invites.delete(id);
+    return data;
+  }
+}
+/** For requests that are not thread upgrades, which always get a Response. */
+const handleHttp = (req: Request, store: InviteStore, now?: number) => handleRequest(req, store, now) as Promise<Response>;
 
 const R = "http://relay.test";
 const post = (path: string, body?: unknown) =>
@@ -49,8 +68,12 @@ describe("invite endpoints", () => {
     expect((await handleHttp(post(`/v1/invites/${id}`), store))!.status).toBe(200);
   });
 
-  test("other paths are not handled", async () => {
-    expect(await handleHttp(new Request(`${R}/elsewhere`), new MemoryInviteStore())).toBeNull();
+  test("other paths are 404, thread paths are upgrades", async () => {
+    expect((await handleHttp(new Request(`${R}/elsewhere`), new MemoryInviteStore())).status).toBe(404);
+    const thread = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+    expect(await handleRequest(new Request(`${R}/v1/threads/${thread}`, { headers: { upgrade: "websocket" } }), new MemoryInviteStore())).toEqual({ threadId: thread });
+    expect((await handleHttp(new Request(`${R}/v1/threads/${thread}`), new MemoryInviteStore())).status).toBe(426);
+    expect((await handleHttp(new Request(`${R}/v1/threads/nope`, { headers: { upgrade: "websocket" } }), new MemoryInviteStore())).status).toBe(404);
     expect(await (await handleHttp(new Request(`${R}/`), new MemoryInviteStore()))!.text()).toContain("Viska relay");
   });
 });

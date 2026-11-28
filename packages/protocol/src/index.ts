@@ -6,3 +6,4 @@ export * from "./thread";
 export * from "./message";
 export * from "./control";
 export * from "./invite";
+export * from "./local-api";

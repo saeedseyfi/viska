@@ -5,7 +5,8 @@ import { DaemonError, type ErrorCode } from "../errors";
 import { buildGuide, OPENAPI } from "./guide";
 import { checkBody, checkName, onlyQuery, parseObject, queryInt } from "./validate";
 
-const STATUS: Record<ErrorCode, number> = {
+/** The HTTP status of each error code of the Local API. */
+export const STATUS: Record<ErrorCode, number> = {
   bad_request: 400,
   bad_name: 400,
   file_not_found: 400,

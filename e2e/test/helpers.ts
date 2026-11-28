@@ -7,5 +7,5 @@ export * from "@viska/daemon/testing";
 export function testRelay(port = 0) {
   const dir = tmp("viska-r-");
   const r = startRelayServer({ hostname: "127.0.0.1", port, dataDir: dir });
-  return { ...r, dir };
+  return { ...r, dir, url: `http://127.0.0.1:${r.server.port}` };
 }

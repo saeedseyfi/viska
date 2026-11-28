@@ -8,7 +8,7 @@ import { cleanup, sleep, testDaemon, until } from "../src/testing";
 /** Dials the hub; the first delivery report is lost, as the pipe drops right before it. */
 function lossyDial(hub: RelayHub) {
   let dropped = false;
-  return (_relay: string, threadId: string): Pipe => {
+  const dial = (_relay: string, threadId: string): Pipe => {
     const [client, relay] = memoryPipePair();
     hub.accept(threadId, relay);
     return {
@@ -32,10 +32,12 @@ function lossyDial(hub: RelayHub) {
       },
     };
   };
+  return Object.assign(dial, { dropped: () => dropped });
 }
 
 test("a message cut off by a drop is resent after reconnecting and received once", async () => {
-  const d = testDaemon(undefined, { dialRemote: lossyDial(new RelayHub()) });
+  const lossy = lossyDial(new RelayHub());
+  const d = testDaemon(undefined, { dialers: { https: lossy } });
   await d.api.post("/v1/threads", { name: "t", relay: "https://lossy.example", handle: "a" });
   const b = (await d.api.post("/v1/threads/t/members", { handle: "b" })).body.identity;
   await until(async () => (await d.api.get("/v1/threads/t/members/a")).body.present.includes(b));
@@ -46,7 +48,7 @@ test("a message cut off by a drop is resent after reconnecting and received once
   await sleep(200);
   const got = ((await d.api.get("/v1/threads/t/members/b/inbox?after=0")).body.items as any[]).filter((i) => i.kind === "message");
   expect(got.map((m) => [m.id, m.text])).toEqual([[s.body.id, "only once"]]);
-  expect(d.logs.filter((l) => l.startsWith("a#") && l.endsWith("disconnected")).length).toBe(1);
+  expect(lossy.dropped()).toBe(true);
   await d.stop();
   cleanup(d.home);
 }, 15_000);

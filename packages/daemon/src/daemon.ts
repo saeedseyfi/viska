@@ -25,18 +25,23 @@ import { DaemonError } from "./errors";
 import { InviteClient } from "./invites";
 import { Member, type MemberContext } from "./member";
 import type { Dialer } from "./session";
+import { readJson, remove, writeJson } from "./state/files";
 import { KnownKeys, loadOrCreateKeypair } from "./state/keys";
-import { Store } from "./state/store";
+import { Layout } from "./state/layout";
+
+/** Dialers by the scheme of a relay address: `local`, `https`, `http`. */
+export type Dialers = Record<string, Dialer>;
 
 export interface DaemonOptions {
   home: string;
-  /** Opens pipes to server and Cloudflare relays. Defaults to a WebSocket. */
-  dialRemote?: Dialer;
-  fetch?: typeof fetch;
+  /** Replaces or adds dialers by scheme; a new transport plugs in here. */
+  dialers?: Dialers;
   log?: (msg: string) => void;
   /** Stall time of file transfers; the protocol's 60 s unless a test shortens it. */
   transferStallMs?: number;
 }
+
+const schemeOf = (relay: string) => (relay === LOCAL_RELAY ? LOCAL_RELAY : new URL(relay).protocol.slice(0, -1));
 
 export interface MemberRef {
   handle: string;
@@ -50,11 +55,11 @@ export interface ThreadJoined {
 }
 
 export class Daemon {
-  readonly store: Store;
+  readonly layout: Layout;
   readonly keypair: Keypair;
   readonly log: (msg: string) => void;
   /** The local relay (F12): threads on it never leave this machine. */
-  readonly localRelay = new RelayHub();
+  private localRelay = new RelayHub();
   private threads = new Map<string, ThreadFile>();
   /** thread name -> handle -> member */
   private members = new Map<string, Map<string, Member>>();
@@ -63,18 +68,17 @@ export class Daemon {
   private ctx: MemberContext;
 
   constructor(opts: DaemonOptions) {
-    this.store = new Store(opts.home);
-    this.store.init();
-    this.log = opts.log ?? ((m) => appendFileSync(this.store.path("daemon.log"), `${new Date().toISOString()} ${m}\n`, { mode: 0o600 }));
-    this.keypair = loadOrCreateKeypair(this.store);
-    this.keys = new KnownKeys(this.store);
-    this.invites = new InviteClient(opts.fetch);
-    const dialRemote = opts.dialRemote ?? ((relay, id) => dialWebSocket(threadSocketUrl(relay, id)));
+    this.layout = new Layout(opts.home).init();
+    this.log = opts.log ?? ((m) => appendFileSync(this.layout.log, `${new Date().toISOString()} ${m}\n`, { mode: 0o600 }));
+    this.keypair = loadOrCreateKeypair(this.layout.key);
+    this.keys = new KnownKeys(this.layout.known);
+    this.invites = new InviteClient();
+    const websocket: Dialer = (relay, id) => dialWebSocket(threadSocketUrl(relay, id));
+    const dialers: Dialers = { [LOCAL_RELAY]: (_, id) => this.dialLocal(id), https: websocket, http: websocket, ...opts.dialers };
     this.ctx = {
-      store: this.store,
       keypair: this.keypair,
       keys: this.keys,
-      dial: (relay, id) => (relay === LOCAL_RELAY ? this.dialLocal(id) : dialRemote(relay, id)),
+      dial: (relay, id) => dialers[schemeOf(relay)]!(relay, id),
       log: this.log,
       transferStallMs: opts.transferStallMs,
     };
@@ -92,15 +96,14 @@ export class Daemon {
 
   /** Resumes every member on disk. */
   start(): void {
-    for (const f of this.store.list("threads")) {
-      if (!f.endsWith(".thread")) continue;
-      const t = parseThreadFile(this.store.readJson("threads", f));
+    for (const name of this.layout.threadNames()) {
+      const t = parseThreadFile(readJson(this.layout.threadFile(name)));
       if (!t) {
-        this.log(`skipping unreadable thread file ${f}`);
+        this.log(`skipping unreadable thread file ${name}.thread`);
         continue;
       }
       this.threads.set(t.name, t);
-      for (const handle of this.store.list("members", t.name)) if (isName(handle)) this.addMember(t, handle).start();
+      for (const handle of this.layout.handles(t.name)) if (isName(handle)) this.addMember(t, handle).start();
     }
     this.log(`started with ${this.memberCount()} members`);
   }
@@ -156,7 +159,6 @@ export class Daemon {
     const t = this.getThread(thread);
     if (this.members.get(thread)?.has(handle)) throw new DaemonError("member_exists", `${handle} is already a member of ${thread}`);
     const m = this.addMember(t, handle);
-    m.persist();
     m.start();
     return { handle, identity: m.identity };
   }
@@ -205,8 +207,8 @@ export class Daemon {
     this.getThread(thread);
     for (const m of this.members.get(thread)?.values() ?? []) m.leave();
     this.members.delete(thread);
-    this.store.remove("members", thread);
-    this.store.remove("threads", `${thread}.thread`);
+    remove(this.layout.threadMembers(thread));
+    remove(this.layout.threadFile(thread));
     this.threads.delete(thread);
   }
 
@@ -215,7 +217,7 @@ export class Daemon {
   }
 
   private addMember(t: ThreadFile, handle: string): Member {
-    const m = new Member(this.ctx, t, handle, this.identity(handle));
+    const m = new Member(this.ctx, t, handle, this.identity(handle), this.layout.member(t.name, handle));
     let ms = this.members.get(t.name);
     if (!ms) this.members.set(t.name, (ms = new Map()));
     ms.set(handle, m);
@@ -223,7 +225,7 @@ export class Daemon {
   }
 
   private saveThread(t: ThreadFile) {
-    this.store.writeJson(t, "threads", `${t.name}.thread`);
+    writeJson(this.layout.threadFile(t.name), t);
     this.threads.set(t.name, t);
   }
 }

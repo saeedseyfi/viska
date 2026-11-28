@@ -124,7 +124,7 @@ describe("receiving files", () => {
     await sam.chunk(entries[0]!.id, 0, data.subarray(0, MiB));
     await until(() => sam.acks().length === 1);
     // Drop only the receiver's own connection; stopping the relay would also report the sender as left.
-    d.running.daemon.getMember("t", "lina").session.drop();
+    d.running.daemon.getMember("t", "lina").reconnect();
     const failed = await until(async () => (await inbox()).find((i) => i.kind === "transfer_failed"));
     expect(failed).toMatchObject({ id: header.id, reason: "connection_lost" });
     expect(storedFiles()).toEqual([]);

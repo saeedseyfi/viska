@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { dialWebSocket, type Pipe } from "@viska/transport";
 import {
-  b64url,
   CHUNK_SIZE,
   fromB64url,
   generateKeypair,
@@ -11,13 +10,14 @@ import {
   identityOf,
   keypairFromSeed,
   makeHello,
+  newHeader,
   newId,
-  nowRfc3339,
   openMessage,
   parseControl,
   sealMessage,
   sha256,
   threadSocketUrl,
+  type Body,
   type Control,
   type Header,
   type Keypair,
@@ -93,17 +93,8 @@ export class ScriptedPeer {
   }
 
   header(type: Header["type"], body: unknown, over: Partial<Header> = {}): Header {
-    return {
-      v: 1,
-      id: newId(),
-      thread: this.thread.thread_id,
-      from: this.identity,
-      key: b64url(this.kp.publicKey),
-      sent_at: nowRfc3339(),
-      type,
-      body,
-      ...over,
-    } as Header;
+    const h = newHeader({ identity: this.identity, publicKey: this.kp.publicKey }, this.thread.thread_id, { type, body } as Body);
+    return { ...h, ...over } as Header;
   }
 
   /** Sends a header as one frame and resolves with the relay's delivery report. */
@@ -140,7 +131,6 @@ export class ScriptedPeer {
     return this.sendHeader(this.header("chunk", { file, offset }), payload);
   }
 
-  /** Sends every chunk of a file, in order. */
   async sendFile(file: string, data: Uint8Array) {
     for (let o = 0; o < data.length; o += CHUNK_SIZE) await this.chunk(file, o, data.subarray(o, Math.min(o + CHUNK_SIZE, data.length)));
   }
@@ -157,7 +147,6 @@ export class ScriptedPeer {
     };
   }
 
-  /** The bytes received for a file, joined in order. */
   assembled(file: string): Uint8Array {
     const chunks = this.of("chunk").filter((m) => (m.header.body as { file: string }).file === file);
     const total = chunks.reduce((n, m) => n + m.payload.length, 0);

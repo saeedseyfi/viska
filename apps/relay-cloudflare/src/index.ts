@@ -1,7 +1,29 @@
 // The Cloudflare relay: a Worker with one Durable Object per thread and one per invite.
 import { DurableObject } from "cloudflare:workers";
-import { HELLO_TIMEOUT_MS, isThreadId, THREAD_PATH_RE } from "@viska/protocol";
-import { CLOSE_ERROR, error, handleHttp, onBinary, onClose, onOpen, onText, type InviteStore, type Peer, type PeerState, type Room } from "@viska/relay";
+import { PING, PONG } from "@viska/protocol";
+import {
+  handleRequest,
+  onBinary,
+  onClosed,
+  onOpen,
+  onText,
+  redeemInvite,
+  sweep,
+  type InviteRecord,
+  type InviteStore,
+  type Peer,
+  type PeerState,
+  type Room,
+} from "@viska/relay";
+
+const THREAD_HEADER = "x-viska-thread";
+
+/** Workers throws when a socket the runtime already closed is closed again. */
+function closeSocket(ws: WebSocket, code: number, reason?: string) {
+  try {
+    ws.close(code, reason);
+  } catch {}
+}
 
 export interface Env {
   THREADS: DurableObjectNamespace<ThreadRoom>;
@@ -10,146 +32,99 @@ export interface Env {
 
 /** Each invite lives in its own Durable Object, named by the invite id. */
 const inviteStore = (env: Env): InviteStore => ({
-  create: (id, data, uses, expiresAt) => env.INVITES.get(env.INVITES.idFromName(id)).create(data, uses, expiresAt).then(() => true),
-  redeem: (id) => env.INVITES.get(env.INVITES.idFromName(id)).redeem(),
+  insert: (id, r) => env.INVITES.get(env.INVITES.idFromName(id)).insert(r),
+  redeem: (id, now) => env.INVITES.get(env.INVITES.idFromName(id)).redeem(now),
 });
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
-    const t = THREAD_PATH_RE.exec(new URL(req.url).pathname);
-    if (t) {
-      if (!isThreadId(t[1])) return error(404, "not_found");
-      if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") return error(426, "upgrade_required");
-      return env.THREADS.get(env.THREADS.idFromName(t[1]!)).fetch(req);
-    }
-    return (await handleHttp(req, inviteStore(env))) ?? error(404, "not_found");
+    const r = await handleRequest(req, inviteStore(env));
+    if (r instanceof Response) return r;
+    const forward = new Request(req);
+    forward.headers.set(THREAD_HEADER, r.threadId);
+    return env.THREADS.get(env.THREADS.idFromName(r.threadId)).fetch(forward);
   },
 };
 
-interface Attachment extends PeerState {
-  openedAt: number;
-  /** Set when the relay closed the connection itself; its close was already handled. */
-  closed?: boolean;
-}
-
-/** One thread. Forwards frames unread and stores nothing; connections hibernate between frames. */
+/** One thread. Its connections hibernate between frames; each keeps its PeerState as its attachment. */
 export class ThreadRoom extends DurableObject<Env> {
-  private threadId: string | null = null;
-
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     // Keep-alives are answered without waking the object.
-    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
   }
 
-  /** The room of the socket at hand; its tag carries the thread id across hibernation. */
-  private room(ws: WebSocket): Room {
-    const threadId = this.threadId ?? (this.threadId = this.ctx.getTags(ws)[0]!);
-    return {
-      threadId,
-      peers: () =>
-        this.ctx
-          .getWebSockets()
-          .filter((ws) => ws.readyState === WebSocket.OPEN && !(ws.deserializeAttachment() as Attachment | null)?.closed)
-          .map((ws) => this.peer(ws)),
-    };
+  /** The thread id travels as the tag of every socket, so it survives hibernation. */
+  private room(threadId: string): Room {
+    return { threadId, peers: () => this.ctx.getWebSockets(threadId).map((ws) => this.peer(ws)) };
+  }
+
+  private roomOf(ws: WebSocket): Room {
+    return this.room(this.ctx.getTags(ws)[0]!);
   }
 
   private peer(ws: WebSocket): Peer {
-    const self = this;
     return {
-      key: ws,
       get state() {
-        return ws.deserializeAttachment() as Attachment;
+        return ws.deserializeAttachment() as PeerState;
       },
-      setState(s: PeerState) {
-        const prev = ws.deserializeAttachment() as Attachment | null;
-        ws.serializeAttachment({ ...s, openedAt: prev?.openedAt ?? Date.now(), closed: prev?.closed });
+      setState: (s) => ws.serializeAttachment(s),
+      send(f) {
+        if (ws.readyState !== WebSocket.OPEN) return false;
+        ws.send(f);
+        return true;
       },
-      send(d: string | Uint8Array) {
-        ws.send(d);
-      },
-      close(code: number, reason: string) {
-        const a = ws.deserializeAttachment() as Attachment;
-        if (a.closed) return;
-        ws.serializeAttachment({ ...a, closed: true });
-        try {
-          ws.close(code, reason);
-        } catch {}
-        onClose(self.room(ws), a);
-      },
+      close: (code, reason) => closeSocket(ws, code, reason),
     };
   }
 
   async fetch(req: Request): Promise<Response> {
-    const threadId = THREAD_PATH_RE.exec(new URL(req.url).pathname)![1]!;
-    this.threadId = threadId;
-    const pair = new WebSocketPair();
-    const [client, server] = [pair[0], pair[1]];
-    this.ctx.acceptWebSocket(server, [threadId]);
-    server.serializeAttachment({ nonce: "", identity: null, replaced: false, openedAt: Date.now() } satisfies Attachment);
-    onOpen(this.peer(server));
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + HELLO_TIMEOUT_MS);
+    const threadId = req.headers.get(THREAD_HEADER)!;
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server!, [threadId]);
+    onOpen(this.peer(server!));
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(sweep(this.room(threadId)));
     return new Response(null, { status: 101, webSocket: client });
   }
 
   async webSocketMessage(ws: WebSocket, msg: string | ArrayBuffer) {
-    const room = this.room(ws);
+    const room = this.roomOf(ws);
     if (typeof msg === "string") onText(room, this.peer(ws), msg);
     else onBinary(room, this.peer(ws), new Uint8Array(msg));
   }
 
   async webSocketClose(ws: WebSocket, code: number) {
-    this.closed(ws);
-    try {
-      ws.close(code === 1005 || code === 1006 ? 1000 : code);
-    } catch {}
+    onClosed(this.roomOf(ws), this.peer(ws));
+    // Workers needs the close answered; 1005 and 1006 are reserved and cannot be sent back.
+    closeSocket(ws, code === 1005 || code === 1006 ? 1000 : code);
   }
 
   async webSocketError(ws: WebSocket) {
-    this.closed(ws);
+    onClosed(this.roomOf(ws), this.peer(ws));
   }
 
-  private closed(ws: WebSocket) {
-    const a = ws.deserializeAttachment() as Attachment | null;
-    if (!a || a.closed) return;
-    ws.serializeAttachment({ ...a, closed: true });
-    onClose(this.room(ws), a);
-  }
-
-  /** Closes connections that sent no valid hello in time. */
+  /** The hello deadline. Every socket of this object carries the same thread tag. */
   async alarm() {
-    const now = Date.now();
-    let next = Infinity;
-    for (const ws of this.ctx.getWebSockets()) {
-      const a = ws.deserializeAttachment() as Attachment | null;
-      if (!a || a.identity || a.closed) continue;
-      if (a.openedAt + HELLO_TIMEOUT_MS <= now) this.peer(ws).close(CLOSE_ERROR, "no hello");
-      else next = Math.min(next, a.openedAt + HELLO_TIMEOUT_MS);
-    }
+    const ws = this.ctx.getWebSockets()[0];
+    if (!ws) return;
+    const next = sweep(this.roomOf(ws));
     if (next !== Infinity) await this.ctx.storage.setAlarm(next);
   }
 }
 
 /** One invite: sealed data the relay cannot open, with a use count and an expiry. */
 export class InviteBox extends DurableObject<Env> {
-  async create(data: Uint8Array, uses: number, expiresAt: number): Promise<void> {
-    await this.ctx.storage.put("invite", { data, uses, expiresAt });
-    await this.ctx.storage.setAlarm(expiresAt);
+  async insert(r: InviteRecord): Promise<boolean> {
+    await this.ctx.storage.put("invite", r);
+    await this.ctx.storage.setAlarm(r.expiresAt);
+    return true;
   }
 
-  async redeem(): Promise<Uint8Array | null> {
-    const inv = await this.ctx.storage.get<{ data: Uint8Array; uses: number; expiresAt: number }>("invite");
-    if (!inv) return null;
-    if (inv.expiresAt <= Date.now() || inv.uses <= 0) {
-      await this.ctx.storage.deleteAll();
-      return null;
-    }
-    if (inv.uses <= 1) {
-      await this.ctx.storage.deleteAlarm();
-      await this.ctx.storage.deleteAll();
-    } else await this.ctx.storage.put("invite", { ...inv, uses: inv.uses - 1 });
-    return inv.data;
+  async redeem(now: number): Promise<Uint8Array | null> {
+    const { data, keep } = redeemInvite((await this.ctx.storage.get<InviteRecord>("invite")) ?? null, now);
+    if (keep) await this.ctx.storage.put("invite", keep);
+    else await this.ctx.storage.deleteAll();
+    return data;
   }
 
   async alarm() {

@@ -2,11 +2,11 @@
 // hashes checked, and partial files deleted when a transfer fails.
 import { closeSync, constants, mkdirSync, openSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { hex, sha256Hasher, TRANSFER_STALL_MS, type FileEntry, type Message } from "@viska/protocol";
+import { ACK_ERRORS, hex, sha256Hasher, TRANSFER_STALL_MS, type AckError, type FileEntry, type Message } from "@viska/protocol";
 import { writeFully } from "./files";
 
-export type FailReason = "stalled" | "sender_left" | "connection_lost" | "hash_mismatch" | "storage";
-export type AckError = "hash_mismatch" | "storage" | "stalled";
+/** Why an incoming transfer failed: an error the receiver acknowledges to the sender, or the sender or connection going away. */
+export type FailReason = AckError | "sender_left" | "connection_lost";
 
 export interface ReceivedFile {
   name?: string;
@@ -58,7 +58,6 @@ export class IncomingFiles {
     this.stallTimer = setInterval(() => this.checkStalled(), 1000);
   }
 
-  /** A files message was accepted: open its files. */
   start(msg: Message) {
     if (msg.header.type !== "files") return;
     const t: Transfer = { msg, files: new Map(), lastChunk: Date.now() };
@@ -90,15 +89,13 @@ export class IncomingFiles {
     t.lastChunk = Date.now();
     if (offset !== f.received || offset + msg.payload.length > f.entry.size) {
       // Chunks arrive in order over one relay connection; anything else is a broken transfer.
-      this.events.ack(file, f.received, "hash_mismatch");
-      return this.fail(t, "hash_mismatch");
+      return this.fail(t, "hash_mismatch", f);
     }
     try {
       writeFully(f.fd!, msg.payload, offset);
     } catch (err) {
       this.events.log(`write failed: ${err}`);
-      this.events.ack(file, f.received, "storage");
-      return this.fail(t, "storage");
+      return this.fail(t, "storage", f);
     }
     f.hasher.update(msg.payload);
     f.received += msg.payload.length;
@@ -135,19 +132,18 @@ export class IncomingFiles {
     this.transfers.clear();
   }
 
-  /** Checks the hash and moves the file into place. Returns false when the transfer failed. */
+  /** Returns false when the transfer failed. */
   private finishFile(t: Transfer, f: FileState): boolean {
     closeFile(f);
     if (hex(f.hasher.digest()) !== f.entry.sha256) {
-      this.events.ack(f.entry.id, f.received, "hash_mismatch");
-      this.fail(t, "hash_mismatch");
+      this.fail(t, "hash_mismatch", f);
       return false;
     }
     try {
       renameSync(f.part, f.final);
-    } catch {
-      this.events.ack(f.entry.id, f.received, "storage");
-      this.fail(t, "storage");
+    } catch (err) {
+      this.events.log(`cannot move a received file into place: ${err}`);
+      this.fail(t, "storage", f);
       return false;
     }
     f.done = true;
@@ -169,10 +165,15 @@ export class IncomingFiles {
     );
   }
 
-  private fail(t: Transfer, reason: FailReason) {
+  /**
+   * Ends a transfer and deletes its files. A failure the sender should hear of (an ack error)
+   * is acknowledged for `file`, or for every unfinished file when no single one caused it.
+   */
+  private fail(t: Transfer, reason: FailReason, file?: FileState) {
     this.transfers.delete(t.msg.header.id);
+    const ackError = ACK_ERRORS.find((e) => e === reason);
     for (const f of t.files.values()) {
-      if (reason === "stalled" && !f.done) this.events.ack(f.entry.id, f.received, "stalled");
+      if (ackError && (file ? f === file : !f.done)) this.events.ack(f.entry.id, f.received, ackError);
       closeFile(f);
       rmSync(f.part, { force: true });
       rmSync(f.final, { force: true });
@@ -188,8 +189,6 @@ export class IncomingFiles {
 
 function closeFile(f: FileState) {
   if (f.fd === null) return;
-  try {
-    closeSync(f.fd);
-  } catch {}
+  closeSync(f.fd);
   f.fd = null;
 }

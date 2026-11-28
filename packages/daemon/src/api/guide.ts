@@ -1,4 +1,5 @@
 // Builds the plain-text usage guide served at / from the OpenAPI document.
+import { curl } from "@viska/protocol";
 import openapi from "@viska/protocol/local-api.yaml";
 
 type Obj = Record<string, any>;
@@ -36,8 +37,6 @@ function properties(schema: any, indent: string): string[] {
   });
 }
 
-const curlBase = "curl -s --unix-socket ~/.viska/viska.sock";
-
 export function buildGuide(): string {
   const out: string[] = [];
   out.push(`${OPENAPI.info.title} ${OPENAPI.info.version}`, "", OPENAPI.info.summary, "", OPENAPI.info.description.trim(), "");
@@ -61,9 +60,8 @@ export function buildGuide(): string {
           out.push(...properties(v, "    "));
         });
         for (const ex of Object.values((body.examples ?? {}) as Obj)) {
-          const url = `http://viska${path.replace("{thread}", "review").replace("{handle}", "saeed")}`;
           out.push(`  Example${ex.summary ? ` (${ex.summary.toLowerCase()})` : ""}:`);
-          out.push(`    ${curlBase} -X POST ${url} -d '${JSON.stringify(ex.value)}'`);
+          out.push(`    ${curl(path.replace("{thread}", "review").replace("{handle}", "saeed"), ex.value)}`);
         }
       }
       for (const [code, r] of Object.entries(op.responses as Obj)) {
@@ -83,9 +81,9 @@ export function buildGuide(): string {
     "===============",
     "",
     "  viska start",
-    `  ${curlBase} -X POST http://viska/v1/threads -d '{"name":"review","relay":"local","handle":"saeed"}'`,
-    `  ${curlBase} -X POST http://viska/v1/threads/review/members/saeed/messages -d '{"text":"hello"}'`,
-    `  ${curlBase} 'http://viska/v1/threads/review/members/saeed/inbox?wait=forever'`,
+    `  ${curl("/v1/threads", { name: "review", relay: "local", handle: "saeed" })}`,
+    `  ${curl("/v1/threads/review/members/saeed/messages", { text: "hello" })}`,
+    `  ${curl("/v1/threads/review/members/saeed/inbox?wait=forever")}`,
     "",
   );
   return out.join("\n");
