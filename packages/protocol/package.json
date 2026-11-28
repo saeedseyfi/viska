@@ -2,11 +2,24 @@
   "name": "@viska/protocol",
   "version": "1.0.0",
   "private": true,
+  "description": "Viska contracts: wire protocol (formats, crypto, limits), test vectors, Local API OpenAPI file. Pure code, no I/O.",
   "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./local-api.yaml": "./local-api.yaml",
+    "./vectors.json": "./vectors/vectors.json"
+  },
   "scripts": {
-    "vectors": "bun vectors/generate.ts"
+    "vectors": "bun vectors/generate.ts",
+    "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "viska": "workspace:*"
+    "@noble/ciphers": "^1.0.0",
+    "@noble/curves": "^1.6.0",
+    "@noble/hashes": "^1.5.0"
+  },
+  "devDependencies": {
+    "libsodium-wrappers": "^0.8.4",
+    "@types/libsodium-wrappers": "^0.7.14"
   }
 }

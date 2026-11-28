@@ -1,0 +1,120 @@
+// Relay conformance over a real WebSocket. Runs against the Bun server relay, and against any
+// other relay (such as `wrangler dev` for the Cloudflare relay) named by VISKA_TEST_RELAY.
+import { afterAll, describe, expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { generateKeypair, identityOf, makeHello, parseControl, type Control } from "@viska/protocol";
+import { cleanup, sleep, testDaemon, testRelay, tmp, until } from "./helpers";
+
+const M = (t: string, h: string, leaf = "") => `/v1/threads/${t}/members/${h}${leaf ? "/" + leaf : ""}`;
+const THREAD = crypto.randomUUID();
+
+const targets: [string, () => { url: string; stop(): Promise<void> }][] = [
+  [
+    "server relay",
+    () => {
+      const r = testRelay();
+      return { url: r.url, stop: async () => (await r.stop(), cleanup(r.dir)) };
+    },
+  ],
+];
+if (process.env.VISKA_TEST_RELAY) targets.push(["VISKA_TEST_RELAY", () => ({ url: process.env.VISKA_TEST_RELAY!, stop: async () => {} })]);
+
+function rawClient(url: string, thread: string, handle: string, hello = true) {
+  const kp = generateKeypair();
+  const identity = identityOf(handle, kp.publicKey);
+  const ws = new WebSocket(url.replace(/^http/, "ws") + `/v1/threads/${thread}`);
+  ws.binaryType = "arraybuffer";
+  const c = { ws, identity, controls: [] as Control[], texts: [] as string[], frames: [] as Uint8Array[], closed: false };
+  ws.onmessage = (e) => {
+    if (typeof e.data !== "string") return void c.frames.push(new Uint8Array(e.data));
+    c.texts.push(e.data);
+    const m = parseControl(e.data);
+    if (!m) return;
+    c.controls.push(m);
+    if (m.type === "challenge" && hello) ws.send(JSON.stringify(makeHello(thread, m.nonce, identity, kp.publicKey, kp.secretKey)));
+  };
+  ws.onclose = () => (c.closed = true);
+  return c;
+}
+const of = (c: { controls: Control[] }, t: string) => c.controls.filter((x) => x.type === t);
+
+for (const [name, make] of targets) {
+  describe(`conformance: ${name}`, () => {
+    const relay = make();
+    afterAll(() => relay.stop());
+
+    test("wire: admission, forwarding, presence, keep-alive, errors", async () => {
+      const a = rawClient(relay.url, THREAD, "a");
+      await until(() => of(a, "admitted").length === 1);
+      const b = rawClient(relay.url, THREAD, "b");
+      await until(() => of(b, "admitted").length === 1);
+      expect((of(b, "admitted")[0] as any).present).toEqual([a.identity]);
+      await until(() => of(a, "joined").length === 1);
+
+      a.ws.send(new Uint8Array([1, 2, 3]));
+      await until(() => b.frames.length === 1 && of(a, "delivered").length === 1);
+      expect((of(a, "delivered")[0] as any).to).toEqual([b.identity]);
+
+      a.ws.send("ping");
+      await until(() => a.texts.includes("pong"));
+
+      const bad = rawClient(relay.url, THREAD, "x", false);
+      await until(() => of(bad, "challenge").length === 1);
+      bad.ws.send(JSON.stringify({ type: "hello", v: 1, identity: "x#aaaaaaaaaaaaaaaa", key: "AA", sig: "AA" }));
+      await until(() => bad.closed);
+      expect(of(bad, "error")).toEqual([{ type: "error", code: "bad_hello" }]);
+
+      a.ws.send(new Uint8Array(1_179_649));
+      await until(() => a.closed);
+      expect(of(a, "error")).toEqual([{ type: "error", code: "too_large" }]);
+      await until(() => of(b, "left").length === 1);
+      b.ws.close();
+    }, 20_000);
+
+    // Local workerd (wrangler dev) does not deliver a close sent from an alarm handler; set
+    // VISKA_TEST_SKIP_HELLO_TIMEOUT=1 there and check this case on a deployed relay.
+    const skipTimeout = name !== "server relay" && process.env.VISKA_TEST_SKIP_HELLO_TIMEOUT === "1";
+    test.skipIf(skipTimeout)("a connection without a hello is closed after 10 s", async () => {
+      const s = rawClient(relay.url, crypto.randomUUID(), "s", false);
+      await sleep(10_500);
+      await until(() => s.closed, 3000);
+    }, 20_000);
+
+    test("daemons: invite, text, files", async () => {
+      const d1 = testDaemon();
+      const d2 = testDaemon();
+      const dir = tmp("viska-cf-");
+      try {
+        const c = await d1.api.post("/v1/threads", { name: "review", relay: relay.url, handle: "saeed" });
+        expect(c.status).toBe(201);
+        const inv = await d1.api.post("/v1/threads/review/invites", { handle: "saeed", uses: 2 });
+        expect(inv.status).toBe(201);
+        const j = await d2.api.post("/v1/threads", { invite: inv.body.link, handle: "lina" });
+        expect(j.status).toBe(201);
+        const j2 = await d2.api.post("/v1/threads", { invite: inv.body.link, handle: "kim" });
+        expect(j2.status).toBe(201);
+        expect((await d2.api.post("/v1/threads", { invite: inv.body.link, handle: "x" })).body.error.code).toBe("invite_not_found");
+        await until(async () => (await d1.api.get(M("review", "saeed"))).body.present.length === 2, 10_000);
+
+        const f = join(dir, "data.bin");
+        const data = crypto.getRandomValues(new Uint8Array(65_536));
+        const big = new Uint8Array(3_000_000);
+        for (let o = 0; o < big.length; o += data.length) big.set(data.subarray(0, Math.min(data.length, big.length - o)), o);
+        writeFileSync(f, big);
+        const s = await d1.api.post(M("review", "saeed", "messages"), { text: "results", files: [f] });
+        expect(s.status).toBe(200);
+        expect(s.body.delivered_to.sort()).toEqual([j.body.member.identity, j2.body.member.identity].sort());
+        expect(s.body.files[0].received_by.length).toBe(2);
+        for (const h of ["lina", "kim"]) {
+          const msg = await until(async () => (await d2.api.get(M("review", h, "inbox") + "?after=0")).body.items.find((i: any) => i.id === s.body.id));
+          expect(Buffer.compare(readFileSync(msg.files[0].path), Buffer.from(big))).toBe(0);
+        }
+      } finally {
+        await d1.stop();
+        await d2.stop();
+        cleanup(d1.home, d2.home, dir);
+      }
+    }, 30_000);
+  });
+}

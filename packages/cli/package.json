@@ -1,0 +1,18 @@
+{
+  "name": "viska",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The viska binary: starts and stops the daemon, and runs a server relay.",
+  "type": "module",
+  "bin": {
+    "viska": "src/cli.ts"
+  },
+  "scripts": {
+    "build": "bun build src/cli.ts --compile --outfile dist/viska",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@viska/daemon": "workspace:*",
+    "@viska/relay-server": "workspace:*"
+  }
+}

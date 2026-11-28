@@ -1,15 +1,16 @@
 {
   "name": "viska-monorepo",
   "private": true,
-  "workspaces": ["packages/*"],
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "test": "bun test",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "bun run --filter '*' typecheck",
+    "check-deps": "bun scripts/check-deps.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",
-    "@types/libsodium-wrappers": "^0.7.14",
-    "libsodium-wrappers": "^0.8.4",
     "typescript": "^5.6.0"
   }
 }

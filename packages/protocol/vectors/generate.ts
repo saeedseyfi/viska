@@ -15,7 +15,7 @@ import {
   utf8,
   type Header,
   type InvitePlaintext,
-} from "viska/wire";
+} from "../src";
 
 const seed = (b: number) => new Uint8Array(32).fill(b);
 const alice = keypairFromSeed(seed(1));

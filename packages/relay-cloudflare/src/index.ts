@@ -1,55 +1,28 @@
 // The Cloudflare relay: a Worker with one Durable Object per thread and one per invite.
 import { DurableObject } from "cloudflare:workers";
-import { CLOSE_ERROR, onBinary, onClose, onOpen, onText, type Peer, type PeerState, type Room } from "viska/relay-core";
-import { b64url, HELLO_TIMEOUT_MS, isThreadId, nowRfc3339 } from "viska/wire";
-import {
-  errorResponse,
-  INVITE_PATH_RE,
-  inviteInstructions,
-  jsonResponse,
-  parseCreateInvite,
-  textResponse,
-  THREAD_PATH_RE,
-} from "viska/invite-http";
+import { HELLO_TIMEOUT_MS, isThreadId, THREAD_PATH_RE } from "@viska/protocol";
+import { CLOSE_ERROR, error, handleHttp, onBinary, onClose, onOpen, onText, type InviteStore, type Peer, type PeerState, type Room } from "@viska/relay";
 
 export interface Env {
   THREADS: DurableObjectNamespace<ThreadRoom>;
   INVITES: DurableObjectNamespace<InviteBox>;
 }
 
+/** Each invite lives in its own Durable Object, named by the invite id. */
+const inviteStore = (env: Env): InviteStore => ({
+  create: (id, data, uses, expiresAt) => env.INVITES.get(env.INVITES.idFromName(id)).create(data, uses, expiresAt).then(() => true),
+  redeem: (id) => env.INVITES.get(env.INVITES.idFromName(id)).redeem(),
+});
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
-    const url = new URL(req.url);
-    const t = THREAD_PATH_RE.exec(url.pathname);
+    const t = THREAD_PATH_RE.exec(new URL(req.url).pathname);
     if (t) {
-      if (!isThreadId(t[1])) return errorResponse(404, "not_found");
-      if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") return errorResponse(426, "upgrade_required");
+      if (!isThreadId(t[1])) return error(404, "not_found");
+      if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") return error(426, "upgrade_required");
       return env.THREADS.get(env.THREADS.idFromName(t[1]!)).fetch(req);
     }
-    if (url.pathname === "/v1/invites" && req.method === "POST") {
-      let body: unknown;
-      try {
-        body = await req.json();
-      } catch {
-        return errorResponse(400, "bad_request");
-      }
-      const p = parseCreateInvite(body);
-      if (!p) return errorResponse(400, "bad_request");
-      const id = b64url(crypto.getRandomValues(new Uint8Array(16)));
-      const expiresAt = Date.now() + p.expiresIn * 1000;
-      await env.INVITES.get(env.INVITES.idFromName(id)).create(p.data, p.uses, expiresAt);
-      return jsonResponse(201, { id, expires_at: nowRfc3339(expiresAt) });
-    }
-    const m = INVITE_PATH_RE.exec(url.pathname);
-    if (m) {
-      if (req.method === "POST") {
-        const data = await env.INVITES.get(env.INVITES.idFromName(m[1]!)).redeem();
-        return data ? jsonResponse(200, { data: b64url(data) }) : errorResponse(404, "not_found");
-      }
-      if (req.method === "GET") return textResponse(inviteInstructions());
-    }
-    if (url.pathname === "/" && req.method === "GET") return textResponse("Viska relay, protocol v1\n");
-    return errorResponse(404, "not_found");
+    return (await handleHttp(req, inviteStore(env))) ?? error(404, "not_found");
   },
 };
 

@@ -1,0 +1,16 @@
+{
+  "name": "@viska/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tests across packages: daemons talking through relays, and relay conformance against any relay (VISKA_TEST_RELAY).",
+  "type": "module",
+  "dependencies": {
+    "@viska/daemon": "workspace:*",
+    "@viska/protocol": "workspace:*",
+    "@viska/relay-server": "workspace:*",
+    "@viska/transport": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  }
+}

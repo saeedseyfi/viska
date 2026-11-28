@@ -1,0 +1,19 @@
+{
+  "name": "@viska/daemon",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The daemon: members, inboxes, file transfer, the local relay, and the Local API on a Unix socket.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "dependencies": {
+    "@viska/protocol": "workspace:*",
+    "@viska/relay": "workspace:*",
+    "@viska/transport": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  }
+}

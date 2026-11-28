@@ -1,0 +1,195 @@
+// Receiving the files of messages (protocol section 7): chunks written at their offsets, acks after each,
+// hashes checked, and partial files deleted when a transfer fails.
+import { closeSync, constants, mkdirSync, openSync, renameSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { hex, sha256Hasher, TRANSFER_STALL_MS, type FileEntry, type Message } from "@viska/protocol";
+import { writeFully } from "./files";
+
+export type FailReason = "stalled" | "sender_left" | "connection_lost" | "hash_mismatch" | "storage";
+export type AckError = "hash_mismatch" | "storage" | "stalled";
+
+export interface ReceivedFile {
+  name?: string;
+  media_type?: string;
+  size: number;
+  path: string;
+}
+
+export interface IncomingEvents {
+  ack(file: string, received: number, error?: AckError): void;
+  /** Every file of the message arrived and checked out. */
+  complete(msg: Message, files: ReceivedFile[]): void;
+  failed(msg: Message, reason: FailReason): void;
+  log(msg: string): void;
+}
+
+interface FileState {
+  entry: FileEntry;
+  part: string;
+  final: string;
+  fd: number | null;
+  received: number;
+  hasher: ReturnType<typeof sha256Hasher>;
+  done: boolean;
+}
+
+interface Transfer {
+  msg: Message;
+  files: Map<string, FileState>;
+  lastChunk: number;
+}
+
+export interface TransferProgress {
+  id: string;
+  from: string;
+  files: { name?: string; size: number; received: number }[];
+}
+
+/** The incoming transfers of one member. Files go to `dir`, named by file id. */
+export class IncomingFiles {
+  private transfers = new Map<string, Transfer>();
+  private stallTimer: ReturnType<typeof setInterval>;
+
+  constructor(
+    private dir: string,
+    private events: IncomingEvents,
+    private stallMs = TRANSFER_STALL_MS,
+  ) {
+    this.stallTimer = setInterval(() => this.checkStalled(), 1000);
+  }
+
+  /** A files message was accepted: open its files. */
+  start(msg: Message) {
+    if (msg.header.type !== "files") return;
+    const t: Transfer = { msg, files: new Map(), lastChunk: Date.now() };
+    try {
+      mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+      for (const e of msg.header.body.files) {
+        const final = join(this.dir, e.id);
+        const part = `${final}.part`;
+        const fd = openSync(part, constants.O_CREAT | constants.O_TRUNC | constants.O_WRONLY, 0o600);
+        t.files.set(e.id, { entry: e, part, final, fd, received: 0, hasher: sha256Hasher(), done: false });
+      }
+    } catch (err) {
+      this.events.log(`cannot store files: ${err}`);
+      return this.fail(t, "storage");
+    }
+    this.transfers.set(msg.header.id, t);
+    for (const f of t.files.values()) if (f.entry.size === 0 && !this.finishFile(t, f)) return;
+    this.maybeComplete(t);
+  }
+
+  chunk(msg: Message) {
+    if (msg.header.type !== "chunk") return;
+    const { file, offset } = msg.header.body;
+    const t = [...this.transfers.values()].find((x) => x.files.has(file));
+    // Accept a chunk only from the sender of the files message that lists the file.
+    if (!t || t.msg.header.from !== msg.header.from) return;
+    const f = t.files.get(file)!;
+    if (f.done) return;
+    t.lastChunk = Date.now();
+    if (offset !== f.received || offset + msg.payload.length > f.entry.size) {
+      // Chunks arrive in order over one relay connection; anything else is a broken transfer.
+      this.events.ack(file, f.received, "hash_mismatch");
+      return this.fail(t, "hash_mismatch");
+    }
+    try {
+      writeFully(f.fd!, msg.payload, offset);
+    } catch (err) {
+      this.events.log(`write failed: ${err}`);
+      this.events.ack(file, f.received, "storage");
+      return this.fail(t, "storage");
+    }
+    f.hasher.update(msg.payload);
+    f.received += msg.payload.length;
+    if (f.received < f.entry.size) return this.events.ack(file, f.received);
+    if (!this.finishFile(t, f)) return;
+    this.events.ack(file, f.received);
+    this.maybeComplete(t);
+  }
+
+  senderLeft(identity: string) {
+    for (const t of [...this.transfers.values()]) if (t.msg.header.from === identity) this.fail(t, "sender_left");
+  }
+
+  connectionLost() {
+    for (const t of [...this.transfers.values()]) this.fail(t, "connection_lost");
+  }
+
+  progress(): TransferProgress[] {
+    return [...this.transfers.values()].map((t) => ({
+      id: t.msg.header.id,
+      from: t.msg.header.from,
+      files: [...t.files.values()].map((f) => ({
+        ...(f.entry.name !== undefined && { name: f.entry.name }),
+        size: f.entry.size,
+        received: f.received,
+      })),
+    }));
+  }
+
+  /** Stops without reporting; the member is leaving and its folder goes with it. */
+  close() {
+    clearInterval(this.stallTimer);
+    for (const t of this.transfers.values()) for (const f of t.files.values()) closeFile(f);
+    this.transfers.clear();
+  }
+
+  /** Checks the hash and moves the file into place. Returns false when the transfer failed. */
+  private finishFile(t: Transfer, f: FileState): boolean {
+    closeFile(f);
+    if (hex(f.hasher.digest()) !== f.entry.sha256) {
+      this.events.ack(f.entry.id, f.received, "hash_mismatch");
+      this.fail(t, "hash_mismatch");
+      return false;
+    }
+    try {
+      renameSync(f.part, f.final);
+    } catch {
+      this.events.ack(f.entry.id, f.received, "storage");
+      this.fail(t, "storage");
+      return false;
+    }
+    f.done = true;
+    return true;
+  }
+
+  private maybeComplete(t: Transfer) {
+    if (![...t.files.values()].every((f) => f.done)) return;
+    this.transfers.delete(t.msg.header.id);
+    if (t.msg.header.type !== "files") return;
+    this.events.complete(
+      t.msg,
+      t.msg.header.body.files.map((e) => ({
+        ...(e.name !== undefined && { name: e.name }),
+        ...(e.media_type !== undefined && { media_type: e.media_type }),
+        size: e.size,
+        path: t.files.get(e.id)!.final,
+      })),
+    );
+  }
+
+  private fail(t: Transfer, reason: FailReason) {
+    this.transfers.delete(t.msg.header.id);
+    for (const f of t.files.values()) {
+      if (reason === "stalled" && !f.done) this.events.ack(f.entry.id, f.received, "stalled");
+      closeFile(f);
+      rmSync(f.part, { force: true });
+      rmSync(f.final, { force: true });
+    }
+    this.events.failed(t.msg, reason);
+  }
+
+  private checkStalled() {
+    const now = Date.now();
+    for (const t of [...this.transfers.values()]) if (now - t.lastChunk > this.stallMs) this.fail(t, "stalled");
+  }
+}
+
+function closeFile(f: FileState) {
+  if (f.fd === null) return;
+  try {
+    closeSync(f.fd);
+  } catch {}
+  f.fd = null;
+}

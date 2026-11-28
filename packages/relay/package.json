@@ -1,0 +1,17 @@
+{
+  "name": "@viska/relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Relay behaviour, runtime-agnostic: admission, forwarding, presence, an in-memory hub over pipes, and the invite endpoints behind a store interface.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@viska/protocol": "workspace:*",
+    "@viska/transport": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  }
+}

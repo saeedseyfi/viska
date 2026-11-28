@@ -12,8 +12,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
+      - run: bun scripts/check-deps.ts
       - run: bun run typecheck
-      - run: bunx tsc -p packages/relay-cloudflare/tsconfig.json
       - run: bun test
 
   release:
@@ -30,7 +30,7 @@ jobs:
         run: |
           mkdir -p dist
           for t in linux-x64 linux-arm64 darwin-x64 darwin-arm64; do
-            bun build packages/viska/src/cli.ts --compile --target=bun-$t --outfile dist/viska-$t
+            bun build packages/cli/src/cli.ts --compile --target=bun-$t --outfile dist/viska-$t
             (cd dist && sha256sum viska-$t > viska-$t.sha256)
           done
           cp install.sh dist/install.sh

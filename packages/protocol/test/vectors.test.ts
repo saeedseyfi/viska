@@ -17,7 +17,7 @@ import {
   sealInvite,
   sealMessage,
   utf8,
-} from "viska/wire";
+} from "../src";
 import vectors from "../vectors/vectors.json";
 
 const now = Date.parse(vectors.now);

@@ -1,0 +1,87 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { cleanup, testDaemon, until } from "../src/testing";
+
+const M = (t: string, h: string, leaf = "") => `/v1/threads/${t}/members/${h}${leaf ? "/" + leaf : ""}`;
+
+describe("local threads", () => {
+  const d = testDaemon();
+  afterAll(async () => {
+    await d.stop();
+    cleanup(d.home);
+  });
+
+  test("guide and OpenAPI document", async () => {
+    const g = await d.api.get("/");
+    expect(g.status).toBe(200);
+    expect(g.body).toContain("POST /v1/threads/{thread}/members/{handle}/messages");
+    const o = await d.api.get("/v1/openapi.json");
+    expect(o.body.openapi).toBe("3.1.0");
+  });
+
+  test("create, join, send and read", async () => {
+    const a = await d.api.post("/v1/threads", { name: "pairing", relay: "local", handle: "planner" });
+    expect(a.status).toBe(201);
+    expect(a.body.member.identity).toMatch(/^planner#[a-z2-7]{16}$/);
+    // Another agent on this machine joins the local thread by its name.
+    const b = await d.api.post("/v1/threads", { name: "pairing", relay: "local", handle: "coder" });
+    expect(b.status).toBe(201);
+    await until(async () => (await d.api.get(M("pairing", "planner"))).body.present.length === 1);
+
+    const s = await d.api.post(M("pairing", "planner", "messages"), { text: "check PR 12" });
+    expect(s.status).toBe(200);
+    expect(s.body.delivered_to).toEqual([b.body.member.identity]);
+
+    const r = await until(async () => {
+      const x = await d.api.get(M("pairing", "coder", "inbox"));
+      return x.body.items.some((i: any) => i.kind === "message") && x;
+    });
+    const msg = r.body.items.find((i: any) => i.kind === "message");
+    expect(msg).toMatchObject({ kind: "message", from: a.body.member.identity, text: "check PR 12", id: s.body.id });
+    expect((await d.api.get(M("pairing", "coder", "inbox"))).body.items).toEqual([]);
+    const all = await d.api.get(M("pairing", "coder", "inbox") + "?after=0");
+    expect(all.body.items.length).toBeGreaterThanOrEqual(2);
+    expect(all.body.items[0].kind).toBe("joined");
+
+    const list = await d.api.get("/v1/threads");
+    expect(list.body.threads[0]).toMatchObject({ name: "pairing", relay: "local" });
+    expect(list.body.threads[0].members.length).toBe(2);
+  });
+
+  test("a read waits for a new item", async () => {
+    const wait = d.api.get(M("pairing", "coder", "inbox") + "?wait=5");
+    await Bun.sleep(100);
+    await d.api.post(M("pairing", "planner", "messages"), { text: "second" });
+    const r = await wait;
+    expect(r.body.items.map((i: any) => i.text)).toEqual(["second"]);
+  });
+
+  test("a read with wait returns empty at the timeout", async () => {
+    const t0 = Date.now();
+    const r = await d.api.get(M("pairing", "coder", "inbox") + "?wait=1");
+    expect(r.body.items).toEqual([]);
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(950);
+  });
+
+  test("errors", async () => {
+    const unknown = await d.api.post("/v1/threads", { name: "x", relay: "local", handle: "a", colour: "red" });
+    expect(unknown).toEqual({ status: 400, body: { error: { code: "bad_request", message: "colour: unknown field" } } });
+    expect((await d.api.post("/v1/threads", { name: "Bad Name", relay: "local", handle: "a" })).body.error.code).toBe("bad_name");
+    expect((await d.api.post("/v1/threads", "not json")).body.error.code).toBe("bad_request");
+    expect((await d.api.get(M("nope", "a", "inbox"))).status).toBe(404);
+    expect((await d.api.post("/v1/threads/pairing/members", { handle: "coder" })).body.error.code).toBe("member_exists");
+    expect((await d.api.post("/v1/threads/pairing/invites", { handle: "coder" })).body.error.code).toBe("local_thread");
+    expect((await d.api.post(M("pairing", "coder", "messages"), {})).body.error.code).toBe("bad_request");
+    expect((await d.api.post(M("pairing", "coder", "messages"), { text: "x".repeat(16_385) })).status).toBe(413);
+    expect((await d.api.post(M("pairing", "coder", "messages"), { files: ["/no/such/file"] })).body.error.code).toBe("file_not_found");
+    expect((await d.api.get(M("pairing", "coder", "inbox") + "?limit=0")).body.error.code).toBe("bad_request");
+    expect((await d.api.get(M("pairing", "coder", "inbox") + "?since=1")).body.error.code).toBe("bad_request");
+  });
+
+  test("leave and remove", async () => {
+    expect((await d.api.del(M("pairing", "coder"))).status).toBe(204);
+    expect((await d.api.get(M("pairing", "coder"))).status).toBe(404);
+    expect((await d.api.del("/v1/threads/pairing")).status).toBe(204);
+    expect((await d.api.get("/v1/threads")).body.threads).toEqual([]);
+  });
+});
+
