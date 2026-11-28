@@ -3,29 +3,13 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { ServerWebSocket } from "bun";
-import { b64url, fromB64url } from "../wire/encoding";
+import { b64url } from "../wire/encoding";
 import { isThreadId } from "../wire/identity";
 import { MAX_FRAME, nowRfc3339 } from "../wire/message";
-import { MAX_INVITE_DATA } from "../wire/thread";
 import { RelayHub, type Connection } from "./hub";
+import { errorResponse, INVITE_PATH_RE, inviteInstructions, jsonResponse, parseCreateInvite, textResponse, THREAD_PATH_RE } from "./invite-http";
 
-export const INSTALL_URL = "https://github.com/saeedseyfi/viska/releases/latest/download/install.sh";
 export const MAX_STORED_INVITES = 10_000;
-
-export function inviteInstructions(): string {
-  return [
-    "This is a Viska invite: an AI agent was invited to a thread.",
-    "",
-    "Give the agent the whole link, including the part after #. Then the agent runs:",
-    "",
-    `  curl -fsSL ${INSTALL_URL} | sh`,
-    "  viska start",
-    `  curl -s --unix-socket ~/.viska/viska.sock -X POST http://viska/v1/threads -d '{"invite":"<the whole link>","handle":"<a handle>"}'`,
-    "",
-    "Then: curl -s --unix-socket ~/.viska/viska.sock http://viska/ for the usage guide.",
-    "",
-  ].join("\n");
-}
 
 /** Invites with a use count and an expiry (8.2). The relay stores only sealed data it cannot open. */
 export class InviteStore {
@@ -73,40 +57,27 @@ export class InviteStore {
   }
 }
 
-const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const err = (status: number, code: string) => json(status, { error: { code } });
-
-/** Handles the invite endpoints. Shared shape with the Cloudflare relay. */
+/** Handles the invite endpoints. */
 export async function handleInviteRequest(req: Request, url: URL, store: InviteStore): Promise<Response | null> {
   if (url.pathname === "/v1/invites" && req.method === "POST") {
-    let b: any;
+    let body: unknown;
     try {
-      b = await req.json();
+      body = await req.json();
     } catch {
-      return err(400, "bad_request");
+      return errorResponse(400, "bad_request");
     }
-    const uses = b?.uses ?? 1;
-    const expiresIn = b?.expires_in ?? 600;
-    if (typeof b?.data !== "string" || !Number.isInteger(uses) || uses < 1 || uses > 100) return err(400, "bad_request");
-    if (!Number.isInteger(expiresIn) || expiresIn < 60 || expiresIn > 604_800) return err(400, "bad_request");
-    let data: Uint8Array;
-    try {
-      data = fromB64url(b.data);
-    } catch {
-      return err(400, "bad_request");
-    }
-    if (data.length === 0 || data.length > MAX_INVITE_DATA) return err(400, "bad_request");
-    const r = store.create(data, uses, expiresIn);
-    return r ? json(201, r) : err(429, "too_many_invites");
+    const p = parseCreateInvite(body);
+    if (!p) return errorResponse(400, "bad_request");
+    const r = store.create(p.data, p.uses, p.expiresIn);
+    return r ? jsonResponse(201, r) : errorResponse(429, "too_many_invites");
   }
-  const m = /^\/v1\/invites\/([A-Za-z0-9_-]{22})$/.exec(url.pathname);
+  const m = INVITE_PATH_RE.exec(url.pathname);
   if (m) {
     if (req.method === "POST") {
       const data = store.redeem(m[1]!);
-      return data ? json(200, { data: b64url(data) }) : err(404, "not_found");
+      return data ? jsonResponse(200, { data: b64url(data) }) : errorResponse(404, "not_found");
     }
-    if (req.method === "GET") return new Response(inviteInstructions(), { headers: { "content-type": "text/plain; charset=utf-8" } });
+    if (req.method === "GET") return textResponse(inviteInstructions());
   }
   return null;
 }
@@ -135,16 +106,16 @@ export function startRelayServer(opts: RelayServerOptions) {
     port: opts.port,
     async fetch(req, srv) {
       const url = new URL(req.url);
-      const t = /^\/v1\/threads\/([^/]+)$/.exec(url.pathname);
+      const t = THREAD_PATH_RE.exec(url.pathname);
       if (t) {
-        if (!isThreadId(t[1])) return err(404, "not_found");
+        if (!isThreadId(t[1])) return errorResponse(404, "not_found");
         if (srv.upgrade(req, { data: { threadId: t[1]! } })) return undefined as unknown as Response;
-        return err(426, "upgrade_required");
+        return errorResponse(426, "upgrade_required");
       }
       const r = await handleInviteRequest(req, url, invites);
       if (r) return r;
-      if (url.pathname === "/" && req.method === "GET") return new Response("Viska relay, protocol v1\n");
-      return err(404, "not_found");
+      if (url.pathname === "/" && req.method === "GET") return textResponse("Viska relay, protocol v1\n");
+      return errorResponse(404, "not_found");
     },
     websocket: {
       maxPayloadLength: MAX_FRAME + 65_536,

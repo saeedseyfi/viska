@@ -3,10 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "bin": { "viska": "src/cli.ts" },
+  "bin": {
+    "viska": "src/cli.ts"
+  },
   "exports": {
     "./wire": "./src/wire/index.ts",
-    "./relay-core": "./src/relay/core.ts"
+    "./relay-core": "./src/relay/core.ts",
+    "./invite-http": "./src/relay/invite-http.ts"
   },
   "scripts": {
     "build": "bun build src/cli.ts --compile --outfile dist/viska"

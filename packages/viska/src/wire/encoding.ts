@@ -3,7 +3,7 @@ const B64URL_INDEX = new Map([...B64URL].map((c, i) => [c, i]));
 const B32 = "abcdefghijklmnopqrstuvwxyz234567";
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder("utf-8", { fatal: true });
+const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
 
 export const utf8 = (s: string): Uint8Array => encoder.encode(s);
 export const fromUtf8 = (b: Uint8Array): string => decoder.decode(b);

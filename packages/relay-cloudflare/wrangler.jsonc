@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "viska-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-11-01",
+  "durable_objects": {
+    "bindings": [
+      { "name": "THREADS", "class_name": "ThreadRoom" },
+      { "name": "INVITES", "class_name": "InviteBox" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ThreadRoom", "InviteBox"] }],
+  "observability": { "enabled": false }
+}

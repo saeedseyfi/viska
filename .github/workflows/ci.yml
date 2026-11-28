@@ -1,0 +1,39 @@
+name: ci
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bunx tsc -p packages/relay-cloudflare/tsconfig.json
+      - run: bun test
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Build binaries
+        run: |
+          mkdir -p dist
+          for t in linux-x64 linux-arm64 darwin-x64 darwin-arm64; do
+            bun build packages/viska/src/cli.ts --compile --target=bun-$t --outfile dist/viska-$t
+            (cd dist && sha256sum viska-$t > viska-$t.sha256)
+          done
+          cp install.sh dist/install.sh
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*

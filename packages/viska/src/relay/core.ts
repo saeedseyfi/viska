@@ -14,6 +14,8 @@ export interface PeerState {
 }
 
 export interface Peer {
+  /** Identifies the connection when hosts make a new Peer object per call. Defaults to the object itself. */
+  readonly key?: unknown;
   send(data: string | Uint8Array): void;
   close(code: number, reason: string): void;
   readonly state: PeerState;
@@ -38,9 +40,12 @@ function tell(p: Peer, c: Control) {
   } catch {}
 }
 
+const keyOf = (p: Peer) => p.key ?? p;
+
 function admittedPeers(room: Room, except?: Peer): Peer[] {
+  const skip = except && keyOf(except);
   const out: Peer[] = [];
-  for (const p of room.peers()) if (p !== except && p.state.identity && !p.state.replaced) out.push(p);
+  for (const p of room.peers()) if (keyOf(p) !== skip && p.state.identity && !p.state.replaced) out.push(p);
   return out;
 }
 
@@ -78,7 +83,7 @@ export function onText(room: Room, peer: Peer, text: string): void {
     older.setState({ ...older.state, replaced: true });
     older.close(CLOSE_REPLACED, "replaced");
   }
-  const rest = others.filter((p) => p !== older);
+  const rest = older ? others.filter((p) => keyOf(p) !== keyOf(older)) : others;
   sendControl(peer, { type: "admitted", present: rest.map((p) => p.state.identity!) });
   if (!older) for (const p of rest) tell(p, { type: "joined", identity });
 }
