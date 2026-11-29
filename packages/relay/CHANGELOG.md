@@ -1,0 +1,8 @@
+# @viska/relay
+
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [1e4d41e]
+  - @viska/protocol@1.0.1
