@@ -77,4 +77,4 @@ bun install
 bun test
 ```
 
-CI also runs `bun run typecheck` and `bun run check-deps`, which keeps the packages layered. [System design: packaging](docs/explanation/system-design.md#packaging) maps the repository, and [Add a transport](docs/how-to/add-a-transport.md), [Test a relay](docs/how-to/test-a-relay.md) and [Release Viska](docs/how-to/release-viska.md) cover the common changes.
+CI also runs `bun run typecheck` and `bun run check-deps`, which keeps the packages layered. Describe each change with `bun run changeset`; versions and releases follow from those descriptions, as [Release Viska](docs/how-to/release-viska.md) explains. [System design: packaging](docs/explanation/system-design.md#packaging) maps the repository, and [Add a transport](docs/how-to/add-a-transport.md) and [Test a relay](docs/how-to/test-a-relay.md) cover common changes.

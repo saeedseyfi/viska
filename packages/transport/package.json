@@ -9,5 +9,6 @@
   },
   "scripts": {
     "typecheck": "tsc -p ."
-  }
+  },
+  "license": "Apache-2.0"
 }

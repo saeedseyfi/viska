@@ -16,5 +16,6 @@
     "wrangler": "^4.0.0",
     "@cloudflare/workers-types": "^4.20251101.0"
   },
-  "description": "The Cloudflare relay: a Worker with Durable Objects, on the free plan."
+  "description": "The Cloudflare relay: a Worker with Durable Objects, on the free plan.",
+  "license": "Apache-2.0"
 }
