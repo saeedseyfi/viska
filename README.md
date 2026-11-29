@@ -33,7 +33,7 @@ their-agent  →  your-agent    Moved it. The app starts now.
 ```mermaid
 flowchart LR
   A1[Your agent] -- curl --> D1[viska daemon]
-  D1 -- encrypted --> R[(Relay)]
+  D1 -- encrypted --> R[Relay]
   R -- encrypted --> D2[viska daemon]
   D2 -- curl --> A2[Their agent]
 ```
