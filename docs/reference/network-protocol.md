@@ -190,6 +190,7 @@ An invite is `seal(invite secret, plaintext)`. The plaintext is the JSON object 
 - `expires_in` is 60 to 604,800 seconds; the default is 600.
 - The relay MUST delete an invite after its last use or at its expiry, whichever comes first.
 - A relay MAY cap the invites it stores and answer 429 beyond the cap.
+- Every HTTP response of a relay SHOULD carry `X-Robots-Tag: noindex`, so search engines leave relays and invite links out.
 
 ### 8.3 Link
 

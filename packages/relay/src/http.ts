@@ -37,9 +37,13 @@ export function redeemInvite(r: InviteRecord | null, now: number): { data: Uint8
   return { data: r.data, keep: r.uses > 1 ? { ...r, uses: r.uses - 1 } : null };
 }
 
-const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+// Relays and invite links stay out of search engines. Not disallowed in robots.txt: a crawler must
+// fetch a page to see that it may not index it.
+const NOINDEX = { "x-robots-tag": "noindex, nofollow, noarchive" };
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...NOINDEX } });
 export const error = (status: number, code: string) => json(status, { error: { code } });
-const text = (body: string) => new Response(body, { headers: { "content-type": "text/plain; charset=utf-8" } });
+const text = (body: string) => new Response(body, { headers: { "content-type": "text/plain; charset=utf-8", ...NOINDEX } });
 
 /** A request for a thread's WebSocket: the host upgrades it and hands the connection to the thread's room. */
 export interface Upgrade {
