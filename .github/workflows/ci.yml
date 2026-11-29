@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
@@ -74,6 +75,33 @@ jobs:
           name: viska ${{ steps.plan.outputs.version }}
           body_path: notes.md
           files: dist/*
+
+  # With the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID set, main is deployed
+  # as the Cloudflare relay and then checked with the conformance tests.
+  deploy-relay:
+    if: github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - id: deploy
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        working-directory: apps/relay-cloudflare
+        run: |
+          bun run deploy 2>&1 | tee deploy.log
+          url="$(grep -o 'https://[^ ]*\.workers\.dev' deploy.log | head -n 1)"
+          [ -n "$url" ] || { echo "no workers.dev address in the deploy output"; exit 1; }
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Relay deployed at $url" >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.deploy.outputs.url != ''
+        run: bun test e2e/test/conformance.test.ts
+        env:
+          VISKA_TEST_RELAY: ${{ steps.deploy.outputs.url }}
 
   # Installs the new release the way users do, on each platform it ships for.
   verify:

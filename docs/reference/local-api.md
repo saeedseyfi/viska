@@ -104,6 +104,7 @@ An error answer is `{"error": {"code", "message"}}`.
 | 409 | `local_thread` | Invites are for threads on a server or Cloudflare relay |
 | 413 | `too_large` | The text or the files are over the limits |
 | 503 | `relay_unreachable` | No relay connection within `timeout` |
+| 500 | `internal` | A bug in the daemon, on any request; the daemon log has the details |
 
 ## Example
 

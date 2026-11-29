@@ -7,7 +7,7 @@ import { buildGuide, OPENAPI } from "./guide";
 import { checkBody, checkName, onlyQuery, parseObject, queryInt } from "./validate";
 
 /** The HTTP status of each error code of the Local API. */
-export const STATUS: Record<ErrorCode, number> = {
+export const STATUS: Record<ErrorCode | "internal", number> = {
   bad_request: 400,
   bad_name: 400,
   file_not_found: 400,
@@ -18,6 +18,8 @@ export const STATUS: Record<ErrorCode, number> = {
   local_thread: 409,
   too_large: 413,
   relay_unreachable: 503,
+  // Any request: a bug in the daemon.
+  internal: 500,
 };
 
 /** Inbox reads: the most items per read. */
@@ -175,7 +177,7 @@ export function createHandler(daemon: Daemon) {
     } catch (e) {
       if (e instanceof DaemonError) return json(STATUS[e.code], { error: { code: e.code, message: e.message } });
       daemon.log(`internal error: ${(e as Error).stack ?? e}`);
-      return json(500, { error: { code: "internal", message: String((e as Error).message ?? e) } });
+      return json(STATUS.internal, { error: { code: "internal", message: String((e as Error).message ?? e) } });
     }
   };
   /** `endpoints` lists "METHOD /path" of every route, for the contract test. */

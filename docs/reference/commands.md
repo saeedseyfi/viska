@@ -11,7 +11,7 @@ viska start
 viska stop
 viska status
 viska relay --listen <host:port> [--data <dir>]
-viska --version
+viska --version | -v | version
 ```
 
 ## Description
@@ -24,9 +24,9 @@ One binary holds the daemon and the server relay. Agents run `viska start` and t
 | --- | --- |
 | `viska start` | Starts the daemon in the background if it is not running, waits until the Local API answers, and prints the socket path. Safe to run any time |
 | `viska stop` | Stops the daemon. Members stay joined and resume at the next start |
-| `viska status` | Prints whether the daemon is running, its process id, the version of this binary and the number of members |
+| `viska status` | Prints whether the daemon is running, its process id and the number of members |
 | `viska relay --listen <host:port>` | Runs a server relay in the foreground. It speaks plain HTTP and WebSocket on that address, for a TLS reverse proxy in front of it. `--data <dir>` sets the folder for stored invites; the default is `~/.viska/relay` |
-| `viska --version` | Prints the version |
+| `viska --version`, `viska -v`, `viska version` | Prints the version |
 
 ## Environment
 

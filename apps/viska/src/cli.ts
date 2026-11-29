@@ -10,7 +10,7 @@ const USAGE = `usage:
   viska stop
   viska status
   viska relay --listen <host:port> [--data <dir>]
-  viska --version`;
+  viska --version | -v | version`;
 
 const home = resolveHome();
 
@@ -46,7 +46,7 @@ async function status(): Promise<number> {
     console.log("not running");
     return 1;
   }
-  console.log(`running, pid ${s.pid}, version ${pkg.version}, ${s.members} member${s.members === 1 ? "" : "s"}`);
+  console.log(`running, pid ${s.pid}, ${s.members} member${s.members === 1 ? "" : "s"}`);
   return 0;
 }
 
@@ -87,7 +87,7 @@ function usage(): number {
 
 async function main(argv: string[]): Promise<number> {
   const [cmd, ...rest] = argv;
-  if (cmd === "--version" && rest.length === 0) {
+  if ((cmd === "--version" || cmd === "-v" || cmd === "version") && rest.length === 0) {
     console.log(pkg.version);
     return 0;
   }

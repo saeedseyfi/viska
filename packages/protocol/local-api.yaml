@@ -13,6 +13,7 @@ info:
     The daemon reads every request body as JSON, whatever its Content-Type.
     A request field the daemon does not know is an error.
     Responses can gain fields within /v1; ignore the ones you do not know.
+    Any request can answer 500 with the error `internal`: a bug in the daemon. Its log has the details.
     An incompatible change is served under /v2 beside /v1.
 servers:
   - url: http://viska
@@ -725,5 +726,6 @@ components:
                 - local_thread
                 - too_large
                 - relay_unreachable
+                - internal
             message:
               type: string

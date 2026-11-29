@@ -19,7 +19,9 @@ test("each error code has the HTTP status local-api.yaml gives it", () => {
     for (const op of Object.values(item) as any[])
       for (const [status, r] of Object.entries(op.responses ?? {}) as [string, any][])
         for (const code of resolve(r).description.matchAll(/`([a-z_]+)`/g)) (statusOf[code[1]] ??= new Set()).add(Number(status));
-  for (const [code, status] of Object.entries(STATUS)) expect(statusOf[code]).toContain(status);
+  for (const [code, status] of Object.entries(STATUS)) if (code !== "internal") expect(statusOf[code]).toContain(status);
+  // `internal` can come from any request, so the document states it once.
+  expect(openapi.info.description).toContain(`${STATUS.internal} with the error \`internal\``);
 });
 
 test("the daemon serves each endpoint local-api.yaml lists, and no other", () => {
