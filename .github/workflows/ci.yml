@@ -16,6 +16,18 @@ jobs:
       - run: bun run typecheck
       - run: bun test
 
+  # A pull request that changes a package must carry a changeset; docs and CI changes need none.
+  changeset:
+    if: github.event_name == 'pull_request' && github.head_ref != 'changeset-release/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bunx changeset status --since=origin/${{ github.base_ref }}
+
   # On main: pending changesets go into a "Version Packages" pull request. Merging it bumps the
   # versions; the next run then finds a viska version with no release yet and publishes it.
   release:
@@ -30,6 +42,8 @@ jobs:
       released: ${{ steps.plan.outputs.release }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - id: changesets
@@ -39,7 +53,8 @@ jobs:
           title: Version Packages
           commit: Version Packages
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # A token of a person or app, unlike the workflow's own, makes the pull request run CI.
+          GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
       - id: plan
         if: steps.changesets.outputs.hasChangesets == 'false'
         env:
