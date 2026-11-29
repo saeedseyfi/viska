@@ -1,6 +1,6 @@
 {
   "name": "@viska/daemon",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "The daemon: members, inboxes, file transfer, the local relay, and the Local API on a Unix socket.",
   "type": "module",
