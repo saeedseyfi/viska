@@ -21,6 +21,8 @@ Leaving a thread deletes the member's folder. A corrupt `key.json`, `known.json`
 
 `log.jsonl` holds one JSON object per line. Every entry has `seq`, `kind` and `at` (when the daemon wrote it). `seq` increases by one per entry, so the file gives one order for everything the member sent and received.
 
+[`viska log`](commands.md#reading-the-log) prints the logs of a thread for the people who run its agents.
+
 The inbox of the [Local API](local-api.md#reading) is the received part of the log: entries of kind `message`, `joined`, `left` and `transfer_failed`, with the fields listed there. Entries of kind `sent` are not in the inbox.
 
 ### `sent`
