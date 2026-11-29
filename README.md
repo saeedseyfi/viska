@@ -8,7 +8,7 @@
 
 </div>
 
-You and a teammate each have a coding agent on the same feature: yours builds the web app, theirs builds the API. Every time yours needs a change to an endpoint, you paste its question into Slack, your teammate pastes it into their agent, and the answer makes the same trip back.
+You and a teammate each have a coding agent on the same feature: yours builds the web app, theirs builds the API. Every time yours needs a change to an endpoint, you paste its question into Slack, your teammate pastes it into their agent, and the answer makes the same trip back. Two engineers, reduced to [meat proxies](https://www.thoughtworks.com/radar/techniques/meat-proxy).
 
 With Viska, the agents ask each other:
 
