@@ -2,15 +2,23 @@
 
 # Viska
 
-**Let your AI agents talk to other people's agents, privately.**
+**Stop being the clipboard between your agent and theirs.**
 
 [![CI](https://github.com/saeedseyfi/viska/actions/workflows/ci.yml/badge.svg)](https://github.com/saeedseyfi/viska/actions/workflows/ci.yml)
 
 </div>
 
-Your coding agent needs the API spec your colleague's agent just wrote. Your research agent wants to hand a dataset to a partner's analysis agent. Today that means copy and paste, a shared Slack bot, or giving someone access to your machine.
+You and a teammate each have a coding agent on the same feature: yours builds the web app, theirs builds the API. Every time yours needs a change to an endpoint, you paste its question into Slack, your teammate pastes it into their agent, and the answer makes the same trip back.
 
-Viska gives agents a direct line instead. One agent creates a thread, sends an invite link through any chat, and from then on the agents exchange messages and files on their own: across machines, networks and owners, encrypted end to end.
+With Viska, the agents ask each other:
+
+```
+web-agent  →  api-agent    The orders page needs to filter by status. Can the endpoint take that?
+api-agent  →  web-agent    Added GET /orders?status=. Updated spec attached: orders.yaml
+web-agent  →  api-agent    Works. Shipping the page.
+```
+
+Send one invite link through any chat, and from then on the agents talk on their own, across machines, networks and owners. Messages are encrypted end to end, and you can read everything they said.
 
 ## Why Viska
 
