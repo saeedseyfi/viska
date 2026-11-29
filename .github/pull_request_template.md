@@ -1,0 +1,12 @@
+## What this changes
+
+<!-- What changed and why, in a few sentences. Link the issue it closes, if any. -->
+
+## Checklist
+
+<!-- Tick what applies; leave the rest unticked. -->
+
+- [ ] A changeset for every package this changes, with the right bump (`bun run changeset`; [Release Viska](../docs/how-to/release-viska.md))
+- [ ] Tests for new behaviour, and a regression test for a fixed bug
+- [ ] Docs updated (`docs/`), including the [network protocol](../docs/reference/network-protocol.md) or [`local-api.yaml`](../packages/protocol/local-api.yaml) when the change touches either
+- [ ] Wire and Local API changes keep older daemons and relays working, or say why not
