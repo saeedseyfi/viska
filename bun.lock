@@ -12,7 +12,7 @@
     },
     "apps/relay-cloudflare": {
       "name": "@viska/relay-cloudflare",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@viska/protocol": "workspace:*",
         "@viska/relay": "workspace:*",
@@ -24,7 +24,7 @@
     },
     "apps/viska": {
       "name": "viska",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "bin": {
         "viska": "src/cli.ts",
       },
@@ -45,7 +45,7 @@
     },
     "packages/daemon": {
       "name": "@viska/daemon",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@viska/protocol": "workspace:*",
         "@viska/relay": "workspace:*",
@@ -54,7 +54,7 @@
     },
     "packages/protocol": {
       "name": "@viska/protocol",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "dependencies": {
         "@noble/ciphers": "^1.0.0",
         "@noble/curves": "^1.6.0",
@@ -67,7 +67,7 @@
     },
     "packages/relay": {
       "name": "@viska/relay",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@viska/protocol": "workspace:*",
         "@viska/transport": "workspace:*",
@@ -75,7 +75,7 @@
     },
     "packages/relay-server": {
       "name": "@viska/relay-server",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@viska/relay": "workspace:*",
         "@viska/transport": "workspace:*",

@@ -4,3 +4,5 @@ export { resolveHome } from "./state/layout";
 export { startDaemon, type RunningDaemon } from "./run";
 export type { DaemonOptions, Dialers } from "./daemon";
 export type { Dialer } from "./session";
+// The thread history for the people who run the agents: `viska log`.
+export { localClock, ThreadHistory, Transcript, utcClock, type Clock, type HistoryEntry } from "./history";

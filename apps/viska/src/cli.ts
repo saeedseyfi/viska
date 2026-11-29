@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // viska: daemon and relay for messaging between agents.
 import { join } from "node:path";
-import { DaemonProcess, resolveHome, runDaemon } from "@viska/daemon";
+import { DaemonProcess, resolveHome, runDaemon, ThreadHistory, Transcript } from "@viska/daemon";
 import { startRelayServer } from "@viska/relay-server";
 import pkg from "../package.json";
 
@@ -9,6 +9,7 @@ const USAGE = `usage:
   viska start
   viska stop
   viska status
+  viska log <thread> [--member <handle>] [--follow] [--json]
   viska relay --listen <host:port> [--data <dir>]
   viska --version | -v | version`;
 
@@ -80,6 +81,45 @@ async function relay(args: string[]): Promise<number> {
   return new Promise(() => {});
 }
 
+async function log(args: string[]): Promise<number> {
+  let thread: string | undefined;
+  let member: string | undefined;
+  let follow = false;
+  let json = false;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (a === "--member" && args[i + 1]) member = args[++i];
+    else if (a === "--follow" || a === "-f") follow = true;
+    else if (a === "--json") json = true;
+    else if (!a.startsWith("-") && thread === undefined) thread = a;
+    else return usage();
+  }
+  if (!thread) return usage();
+  const history = new ThreadHistory(home, thread);
+  if (!history.exists()) {
+    console.error(`viska: no thread ${thread} on this machine`);
+    return 1;
+  }
+  if (member !== undefined && !history.members().includes(member)) {
+    console.error(`viska: no member ${member} in ${thread} on this machine`);
+    return 1;
+  }
+  const transcript = new Transcript(history.localSuffix());
+  const print = (batch: ReturnType<ThreadHistory["next"]>) => {
+    const out = json ? batch.map((e) => JSON.stringify(e)) : transcript.lines(batch);
+    if (out.length > 0) process.stdout.write(out.join("\n") + "\n");
+  };
+  if (!follow) {
+    print(history.next(member));
+    return 0;
+  }
+  const stop = new AbortController();
+  process.on("SIGINT", () => stop.abort());
+  process.on("SIGTERM", () => stop.abort());
+  for await (const batch of history.follow({ member, signal: stop.signal })) print(batch);
+  return 0;
+}
+
 function usage(): number {
   console.error(USAGE);
   return 2;
@@ -92,6 +132,7 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
   if (cmd === "relay") return relay(rest);
+  if (cmd === "log") return log(rest);
   if (rest.length > 0) return usage();
   switch (cmd) {
     case "start":

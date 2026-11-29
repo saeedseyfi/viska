@@ -216,7 +216,7 @@ paths:
     delete:
       operationId: leave
       summary: Leave the thread
-      description: Ends the member and deletes its inbox and received files.
+      description: Ends the member and deletes its received files. Its inbox is gone; the log of what it sent and received stays on this machine for the people who run the agents.
       responses:
         "204":
           description: The member left.

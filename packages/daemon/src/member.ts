@@ -1,5 +1,7 @@
 // One identity in one thread (docs/explanation/system-design.md). Receives through its session, checks what arrives
 // (6.4), sends text and files, and keeps its log of both.
+import { existsSync, renameSync } from "node:fs";
+import { dirname } from "node:path";
 import {
   fromB64url,
   MAX_TEXT,
@@ -119,10 +121,15 @@ export class Member {
     this.log.close();
   }
 
-  /** Ends the member and deletes its folder: log, state and received files. */
-  leave(): void {
+  /** Ends the member and deletes its folder: state and received files. The log moves to `keepLog` for the people who run the agents. */
+  leave(keepLog: string): void {
     this.stop();
+    this.log.add({ kind: "left", identity: this.identity });
     this.log.delete();
+    if (existsSync(this.paths.log)) {
+      ensureDir(dirname(keepLog));
+      renameSync(this.paths.log, keepLog);
+    }
     remove(this.paths.dir);
   }
 
