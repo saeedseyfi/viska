@@ -43,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          token: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - id: changesets
@@ -53,8 +53,7 @@ jobs:
           title: Version Packages
           commit: Version Packages
         env:
-          # A token of a person or app, unlike the workflow's own, makes the pull request run CI.
-          GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - id: plan
         if: steps.changesets.outputs.hasChangesets == 'false'
         env:
@@ -78,10 +77,7 @@ jobs:
           cp install.sh dist/install.sh
       - name: Release notes
         if: steps.plan.outputs.release == 'true'
-        run: |
-          v="${{ steps.plan.outputs.version }}"
-          awk -v h="## $v" '$0 == h {on = 1; next} /^## / {on = 0} on' apps/viska/CHANGELOG.md > notes.md 2>/dev/null || true
-          [ -s notes.md ] || echo "viska $v" > notes.md
+        run: bun scripts/release-notes.ts "$(git tag --list 'v*' --sort=-v:refname | head -n 1)" > notes.md
       - if: steps.plan.outputs.release == 'true'
         uses: softprops/action-gh-release@v2
         with:
@@ -92,8 +88,9 @@ jobs:
           files: dist/*
 
   # The maintainer's relay: with the secrets CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and
-  # VISKA_RELAY_URL (the Worker's address) set in the `relay` environment, main is deployed to Cloudflare and checked with the
-  # conformance tests. The address stays private: it comes from a secret, so the logs mask it.
+  # VISKA_RELAY_URL (the Worker's address) in the `relay` environment, main is deployed to
+  # Cloudflare and checked with the conformance tests. The address comes from a secret, so the
+  # logs mask it.
   deploy-relay:
     if: github.event_name != 'pull_request'
     needs: test

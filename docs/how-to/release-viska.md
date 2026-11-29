@@ -24,16 +24,16 @@ The `changeset` check fails a pull request that changes a package without a chan
 
 ## 2. Merge the "Version Packages" pull request
 
-When changesets reach `main`, CI opens a pull request named "Version Packages", and keeps it up to date as more arrive. It applies every pending changeset: bumps the versions in each `package.json`, writes each package's `CHANGELOG.md`, and deletes the changeset files. Review it like any other pull request.
+When changesets reach `main`, CI opens a pull request named "Version Packages", and rebuilds it from the latest `main` on every push. It applies every pending changeset: bumps the versions in each `package.json`, writes each package's `CHANGELOG.md`, and deletes the changeset files. A package bumped only because a package it contains changed gets one line naming the new versions. Fix changelog wording in the changeset files, not in this pull request: the next push overwrites it.
 
-Merging it is the release decision.
+Approve its workflow run, review it like any other pull request, and merge it once its checks pass. Merging it is the release decision.
 
 ## 3. CI publishes
 
 On the merge, CI sees a `viska` version with no release yet and:
 
 1. builds `viska` for Linux and macOS on x64 and arm64, with a SHA-256 checksum for each;
-2. publishes them with `install.sh` as the GitHub release `v<version>`, with the notes from `apps/viska/CHANGELOG.md`;
+2. publishes them with `install.sh` as the GitHub release `v<version>`. Its notes list every change described in the packages bumped since the previous release, then their new versions ([`scripts/release-notes.ts`](../../scripts/release-notes.ts));
 3. installs that release with `install.sh` on Linux x64, Linux arm64, macOS arm64 and macOS x64, and runs [`scripts/smoke.sh`](../../scripts/smoke.sh) on each: two agents exchange a message.
 
 A failed check in step 3 marks the run as failed; the release stays published, so fix forward with a new patch.
@@ -44,4 +44,4 @@ The install command always fetches `install.sh` from the latest release, and `in
 
 Protect `main` (Settings → Branches) and require the `test` and `changeset` checks, so changes reach it only through pull requests that pass both.
 
-CI opens the "Version Packages" pull request with the workflow's own token, which needs **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve pull requests**. A pull request opened with that token starts no CI, so with required checks it cannot be merged. Add a fine-grained personal access token for this repository, with read and write access to contents and pull requests, as the secret `RELEASE_TOKEN`: CI then opens the pull request with it, and the checks run on it.
+CI opens the "Version Packages" pull request as `github-actions[bot]`, which needs **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve pull requests**. Its checks wait for a maintainer: approve the workflow run on the pull request, then merge it once they pass.
