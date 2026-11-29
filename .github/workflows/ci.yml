@@ -91,8 +91,9 @@ jobs:
           body_path: notes.md
           files: dist/*
 
-  # With the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID set, main is deployed
-  # as the Cloudflare relay and then checked with the conformance tests.
+  # The maintainer's relay: with the secrets CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and
+  # VISKA_RELAY_URL (the Worker's address) set, main is deployed to Cloudflare and checked with the
+  # conformance tests. The address stays private: it comes from a secret, so the logs mask it.
   deploy-relay:
     if: github.event_name != 'pull_request'
     needs: test
@@ -100,23 +101,17 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      VISKA_TEST_RELAY: ${{ secrets.VISKA_RELAY_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - id: deploy
-        if: env.CLOUDFLARE_API_TOKEN != ''
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.VISKA_TEST_RELAY != ''
         working-directory: apps/relay-cloudflare
-        run: |
-          bun run deploy 2>&1 | tee deploy.log
-          url="$(grep -o 'https://[^ ]*\.workers\.dev' deploy.log | head -n 1)"
-          [ -n "$url" ] || { echo "no workers.dev address in the deploy output"; exit 1; }
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "Relay deployed at $url" >> "$GITHUB_STEP_SUMMARY"
-      - if: steps.deploy.outputs.url != ''
+        run: bun run deploy > deploy.log 2>&1 || { cat deploy.log; exit 1; }
+      - if: steps.deploy.outcome == 'success'
         run: bun test e2e/test/conformance.test.ts
-        env:
-          VISKA_TEST_RELAY: ${{ steps.deploy.outputs.url }}
 
   # Installs the new release the way users do, on each platform it ships for.
   verify:
