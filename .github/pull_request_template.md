@@ -6,6 +6,13 @@
 
 <!-- What changed, in a few sentences. -->
 
+## Before / after
+
+<!-- Proof that the behaviour changed as intended, from running it: the commands you ran and what
+     they printed before and after, or a screenshot, a log or a recording. CI already runs the tests
+     and static checks; this is the evidence they cannot give. For a change with no behaviour to
+     run (docs, comments), say so in one line. -->
+
 ## Checklist
 
 <!-- Tick what applies; leave the rest unticked. -->
