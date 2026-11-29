@@ -1,6 +1,10 @@
-## What this changes
+## Why
 
-<!-- What changed and why, in a few sentences. Link the issue it closes, if any. -->
+<!-- The problem this solves or the need behind it. Link the issue it closes, if any. -->
+
+## What
+
+<!-- What changed, in a few sentences. -->
 
 ## Checklist
 
