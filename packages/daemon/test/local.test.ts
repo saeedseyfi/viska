@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { MAX_TEXT } from "@viska/protocol";
 import { startDaemon } from "../src/run";
 import { cleanup, Layout, memberPath as M, testDaemon, tmp, until } from "../src/testing";
@@ -56,6 +57,36 @@ describe("local threads", () => {
     await d.api.post(M("pairing", "planner", "messages"), { text: "second" });
     const r = await wait;
     expect(r.body.items.map((i: any) => i.text)).toEqual(["second"]);
+  });
+
+  test("the sender's log records what it sent, outside its inbox", async () => {
+    const coder = (await d.api.get(M("pairing", "coder"))).body.identity;
+    const file = join(tmp("viska-f-"), "notes.txt");
+    writeFileSync(file, "hello");
+    await d.api.get(M("pairing", "planner", "inbox")); // Mark what reached the planner so far as read.
+    let woken = false;
+    const waiting = d.api.get(M("pairing", "planner", "inbox") + "?wait=2").finally(() => (woken = true));
+    const s = await d.api.post(M("pairing", "planner", "messages"), { text: "see notes", files: [file] });
+    expect(s.status).toBe(200);
+    await Bun.sleep(300);
+    expect(woken).toBe(false); // Its own send is not news to the sender.
+    expect((await waiting).body.items).toEqual([]);
+
+    const log = readFileSync(new Layout(d.home).member("pairing", "planner").log, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    expect(log.at(-1)).toMatchObject({
+      kind: "sent",
+      id: s.body.id,
+      text: "see notes",
+      delivered_to: [coder],
+      files: [{ name: "notes.txt", media_type: "text/plain", size: 5, path: file, received_by: [coder] }],
+    });
+    expect(log.filter((e) => e.kind === "sent").map((e) => e.text)).toEqual(["check PR 12", "second", "see notes"]);
+    const seqs = log.map((e) => e.seq);
+    expect(seqs).toEqual([...seqs].sort((x, y) => x - y));
+    const inbox = (await d.api.get(M("pairing", "planner", "inbox") + "?after=0")).body.items;
+    expect(inbox.some((i: any) => i.kind === "sent" || i.id === s.body.id)).toBe(false);
+    // The coder reads it, so later tests start from an empty inbox.
+    await until(async () => (await d.api.get(M("pairing", "coder", "inbox"))).body.items.some((i: any) => i.id === s.body.id));
   });
 
   test("a read with wait returns empty at the timeout", async () => {

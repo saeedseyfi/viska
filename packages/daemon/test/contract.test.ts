@@ -4,6 +4,7 @@ import { INVITE_EXPIRES_IN, INVITE_USES, MAX_FILES } from "@viska/protocol";
 import openapi from "@viska/protocol/local-api.yaml";
 import { createHandler, INBOX_LIMIT, SEND_TIMEOUT, STATUS } from "../src/api/routes";
 import type { Daemon } from "../src/daemon";
+import { INBOX_KINDS } from "../src/log";
 import { FAIL_REASONS } from "../src/transfer/incoming";
 
 test("the daemon's error codes are the ones local-api.yaml lists", () => {
@@ -52,4 +53,9 @@ test("every operation with a name in its path lists 400 bad_name", () => {
     for (const [method, op] of Object.entries(item) as [string, any][])
       if (method !== "parameters") expect([method, path, resolve(op.responses["400"])?.description ?? ""]).toEqual([method, path, expect.stringContaining("`bad_name`")]);
   }
+});
+
+test("inbox kinds match local-api.yaml", () => {
+  const listed = Object.keys(openapi.components.schemas.InboxItem.discriminator.mapping);
+  expect([...INBOX_KINDS].sort() as string[]).toEqual(listed.sort());
 });

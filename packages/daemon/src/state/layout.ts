@@ -44,12 +44,13 @@ export class Layout {
 }
 
 export class MemberLayout {
-  readonly inbox: string;
+  /** Sent and received, in one order; the inbox is the received part. */
+  readonly log: string;
   readonly state: string;
   readonly files: string;
 
   constructor(readonly dir: string) {
-    this.inbox = join(dir, "inbox.jsonl");
+    this.log = join(dir, "log.jsonl");
     this.state = join(dir, "state.json");
     this.files = join(dir, "files");
   }

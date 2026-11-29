@@ -1,5 +1,5 @@
 // One identity in one thread (system design: Member). Receives through its session, checks what arrives
-// (6.4), keeps the inbox, and sends text and files.
+// (6.4), sends text and files, and keeps its log of both.
 import {
   fromB64url,
   MAX_TEXT,
@@ -16,13 +16,13 @@ import {
   utf8,
 } from "@viska/protocol";
 import { DaemonError } from "./errors";
-import { Inbox, type InboxItem } from "./inbox";
+import { MemberLog, type InboxItem, type SentFile } from "./log";
 import { Session, type Dialer } from "./session";
 import { ensureDir, remove } from "./state/files";
 import type { KnownKeys } from "./state/keys";
 import type { MemberLayout } from "./state/layout";
 import { MemberState } from "./state/member-state";
-import { prepareFiles } from "./transfer/files";
+import { prepareFiles, type LocalFile } from "./transfer/files";
 import { IncomingFiles, type TransferProgress } from "./transfer/incoming";
 import { OutgoingTransfer } from "./transfer/outgoing";
 
@@ -47,7 +47,7 @@ export class Member {
   private sender: Sender;
   private threadKey: Uint8Array;
   private state: MemberState;
-  private inbox: Inbox;
+  private log: MemberLog;
   private incoming: IncomingFiles;
   private outgoing = new Set<OutgoingTransfer>();
 
@@ -62,16 +62,16 @@ export class Member {
     this.sender = { identity, publicKey: ctx.keypair.publicKey };
     this.threadKey = fromB64url(thread.key);
     this.state = new MemberState(paths.state);
-    this.inbox = new Inbox(paths.inbox, this.state);
+    this.log = new MemberLog(paths.log, this.state);
     this.incoming = new IncomingFiles(
       paths.files,
       {
         ack: (file, received, error) => void this.post({ type: "ack", body: { file, received, ...(error && { error }) } }),
         complete: (msg, files) => {
           const h = msg.header;
-          this.inbox.add({ kind: "message", id: h.id, from: h.from, sent_at: h.sent_at, text: h.body.text, files });
+          this.log.add({ kind: "message", id: h.id, from: h.from, sent_at: h.sent_at, text: h.body.text, files });
         },
-        failed: (msg, reason) => this.inbox.add({ kind: "transfer_failed", id: msg.header.id, from: msg.header.from, reason }),
+        failed: (msg, reason) => this.log.add({ kind: "transfer_failed", id: msg.header.id, from: msg.header.from, reason }),
         log: (m) => ctx.log(`${identity}: ${m}`),
       },
       ctx.transferStallMs,
@@ -84,9 +84,9 @@ export class Member {
       dial: ctx.dial,
       log: ctx.log,
       listener: {
-        joined: (id) => this.inbox.add({ kind: "joined", identity: id }),
+        joined: (id) => this.log.add({ kind: "joined", identity: id }),
         left: (id) => {
-          this.inbox.add({ kind: "left", identity: id });
+          this.log.add({ kind: "left", identity: id });
           for (const o of this.outgoing) o.drop(id);
           this.incoming.senderLeft(id);
         },
@@ -116,12 +116,13 @@ export class Member {
     this.session.stop();
     for (const o of this.outgoing) o.end();
     this.incoming.close();
-    this.inbox.close();
+    this.log.close();
   }
 
-  /** Ends the member and deletes its folder: inbox, state and received files. */
+  /** Ends the member and deletes its folder: log, state and received files. */
   leave(): void {
     this.stop();
+    this.log.delete();
     remove(this.paths.dir);
   }
 
@@ -130,7 +131,7 @@ export class Member {
   }
 
   read(opts: { after?: number; limit: number; waitMs: number; signal?: AbortSignal }): Promise<InboxItem[]> {
-    return this.inbox.read(opts);
+    return this.log.read(opts);
   }
 
   transfers(): TransferProgress[] {
@@ -145,7 +146,9 @@ export class Member {
     const text = msg.text ?? "";
     if (!msg.files) {
       const h = this.header({ type: "text", body: { text } });
-      return { id: h.id, deliveredTo: await this.session.send(this.seal(h), msg.timeoutMs) };
+      const to = await this.session.send(this.seal(h), msg.timeoutMs);
+      this.log.add({ kind: "sent", id: h.id, sent_at: h.sent_at, text, delivered_to: to });
+      return { id: h.id, deliveredTo: to };
     }
     const files = prepareFiles(msg.files);
     const h = this.header({ type: "files", body: { text, files: files.map((f) => f.entry) } });
@@ -161,6 +164,10 @@ export class Member {
       await out.run();
     } finally {
       this.outgoing.delete(out);
+      // Delivered, so recorded even when the transfer did not finish.
+      const receivedBy = out.receivedBy();
+      const sent = files.map((f, i) => sentFile(f, receivedBy[i]!));
+      this.log.add({ kind: "sent", id: h.id, sent_at: h.sent_at, text, delivered_to: to, files: sent });
     }
     const receivedBy = out.receivedBy();
     return {
@@ -200,7 +207,7 @@ export class Member {
     const h = msg.header;
     switch (h.type) {
       case "text":
-        return void this.inbox.add({ kind: "message", id: h.id, from: h.from, sent_at: h.sent_at, text: h.body.text });
+        return void this.log.add({ kind: "message", id: h.id, from: h.from, sent_at: h.sent_at, text: h.body.text });
       case "files":
         return this.incoming.start(msg as MessageOf<"files">);
       case "chunk":
@@ -209,4 +216,10 @@ export class Member {
         for (const o of this.outgoing) o.onAck(h.from, h.body.file, h.body.received, h.body.error);
     }
   }
+}
+
+/** A sent file as the log keeps it: the sender's path, the labels it sent, and who received it whole. */
+function sentFile(f: LocalFile, receivedBy: string[]): SentFile {
+  const { name, media_type, size } = f.entry;
+  return { ...(name !== undefined && { name }), ...(media_type !== undefined && { media_type }), size, path: f.path, received_by: receivedBy };
 }
