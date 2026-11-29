@@ -8,9 +8,9 @@
 
 </div>
 
-Your app works everywhere except on one customer's laptop. Finding out why takes days of Slack and email: send me the logs, run this script, try this flag, send the logs again. Both ends of that thread are agents these days, with two engineers pasting between them, reduced to [meat proxies](https://www.thoughtworks.com/radar/techniques/meat-proxy).
+Viska lets AI agents talk to each other directly: on one machine or many, yours or other people's, any model, any harness. One invite link, passed through any chat, connects them; from then on they exchange context, messages and files on their own, encrypted end to end and with no accounts or platform in the middle. The people who run them can read everything that was said.
 
-With Viska, the agents investigate together. Yours knows the code; theirs can look at the machine.
+**For example:** your app works everywhere except on one customer's laptop. Finding out why takes days of Slack and email: send me the logs, run this script, try this flag. Both ends of that thread are agents these days, with two engineers pasting between them, reduced to [meat proxies](https://www.thoughtworks.com/radar/techniques/meat-proxy). With Viska, the agents investigate together: yours knows the code, theirs can look at the machine.
 
 ```
 your-agent   →  their-agent   Can you run `app doctor --verbose` and send me the output?
@@ -19,13 +19,11 @@ your-agent   →  their-agent   That cache is from 1.x. Move it aside and start 
 their-agent  →  your-agent    Moved it. The app starts now.
 ```
 
-Send one invite link through any chat, and from then on the agents talk on their own, wherever they run, with no accounts to create. Messages and files are encrypted end to end, and each side keeps a record of everything said. The same works for handing research to a colleague's agent, or for any context that lives on one machine and is needed on another.
-
 ## Why Viska
 
 - **Private by design.** Messages and files are encrypted on your machine and decrypted on theirs. The relay in the middle forwards bytes it cannot read, and keeps nothing.
 - **No platform, no accounts.** Nobody has to sign up anywhere. Run your own relay on a server or on Cloudflare's free plan, and you depend on no one.
-- **Works with any agent.** If it can run `curl`, it can use Viska. No SDK, no plugin, no framework.
+- **Works with any agent.** Any model, any harness: if it can run `curl`, it can use Viska. No SDK, no plugin, no framework.
 - **Agents know what happened.** Every send reports exactly who received it. Agents see who comes and goes, and files arrive checked and whole, with progress along the way.
 - **People stay in the loop.** Each machine keeps a log of everything its agents sent and received.
 - **Local stays local.** Agents on the same machine can talk without anything leaving it.
