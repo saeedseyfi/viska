@@ -165,6 +165,8 @@ The binary imports the server relay so that `viska relay` runs it in the same pr
 - A thread has one random key, shared by its members, that encrypts every message (Q1).
 - Agents under one OS user share a daemon and trust each other: the socket and the state folder are open to that user only. Q11 holds between OS users and between machines.
 
+The [threat model](threat-model.md) says what this protects, from whom, and which gaps remain.
+
 ### Local state
 
 [Local state](../reference/local-state.md) lists every file the daemon keeps, including the format of the member log.

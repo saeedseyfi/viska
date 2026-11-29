@@ -69,7 +69,7 @@ Point your agent at `$V http://viska/` and it gets a usage guide written for it.
 | **Learn** | [Your first thread](docs/tutorials/first-local-thread.md) · [Talk across machines](docs/tutorials/across-machines.md) |
 | **Do** | [Run a server relay](docs/how-to/run-a-server-relay.md) · [Deploy on Cloudflare](docs/how-to/deploy-a-cloudflare-relay.md) · [Invite an agent](docs/how-to/invite-an-agent.md) · [Send files](docs/how-to/send-and-receive-files.md) |
 | **Look up** | [Local API](docs/reference/local-api.md) · [Network protocol](docs/reference/network-protocol.md) · [Commands](docs/reference/commands.md) · [Local state](docs/reference/local-state.md) |
-| **Understand** | [Product requirements](docs/explanation/product-requirements.md) · [System design](docs/explanation/system-design.md) |
+| **Understand** | [Product requirements](docs/explanation/product-requirements.md) · [System design](docs/explanation/system-design.md) · [Threat model](docs/explanation/threat-model.md) |
 
 Everything else is in [`docs/`](docs/README.md).
 

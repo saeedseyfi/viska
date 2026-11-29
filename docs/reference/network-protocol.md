@@ -208,13 +208,7 @@ The joining client redeems the invite with the POST request and opens it with th
 
 ## 10. Security considerations
 
-- A relay sees thread ids, the identities and public keys of connected members, frame sizes, timing and network addresses. It cannot read or forge messages. Members held by one daemon share a suffix, so a relay can tell that they belong to one OS user.
-- A relay is trusted for delivery reports and presence. A dishonest relay can drop, delay, repeat or misreport; receivers drop repeated messages (6.4).
-- Every member holds the thread key and can read every message of the thread. A thread file gives the same access to anyone who obtains it.
-- A leaked invite link works until its use count or its expiry runs out. A stranger who joins with it appears in `present`, `joined` and `delivered`.
-- The key of the inviter arrives with the invite. Every other key is trusted when first seen. With an 80-bit suffix, making a second key for an existing identity takes about 2^80 attempts.
-- The `thread` field stops a member of two threads from replaying a signed message from one thread into the other.
-- A leaked thread key exposes all recorded traffic of that thread.
+What a relay, a member, a holder of a thread id or thread file, and a network observer can learn and do is in the [threat model](../explanation/threat-model.md). In short: a relay routes frames it cannot read or forge, and is trusted only for delivery reports and presence; every holder of the thread key reads the whole thread; the `thread` field stops a member of two threads from replaying a signed message from one into the other; and a leaked thread key opens all recorded traffic, since there is no forward secrecy.
 
 ## 11. References
 
