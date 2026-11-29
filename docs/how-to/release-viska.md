@@ -18,7 +18,9 @@ Pick the packages the change affects, a bump for each, and write one or two sent
 | `minor` | Something new that keeps the old working: a new endpoint, field, message type or command |
 | `patch` | A fix or an internal change that users do not see |
 
-Packages that depend on a bumped package get a patch bump of their own, so `viska` gets a new version whenever any package inside it changes. A change that needs no release, such as one to the docs only, needs no changeset.
+Packages that depend on a bumped package get a patch bump of their own, so `viska` gets a new version whenever any package inside it changes.
+
+The `changeset` check fails a pull request that changes a package without a changeset. Changes outside the packages, such as docs or CI, pass without one. A package change that needs no release, such as a test or a comment, passes with an empty changeset: `bun run changeset --empty`.
 
 ## 2. Merge the "Version Packages" pull request
 
@@ -40,4 +42,6 @@ The install command always fetches `install.sh` from the latest release, and `in
 
 ## One-time setup
 
-CI opens the "Version Packages" pull request with the workflow's own token, which needs **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve pull requests**. Pull requests opened that way do not start CI themselves; the checks run when the merge reaches `main`.
+Protect `main` (Settings → Branches) and require the `test` and `changeset` checks, so changes reach it only through pull requests that pass both.
+
+CI opens the "Version Packages" pull request with the workflow's own token, which needs **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve pull requests**. A pull request opened with that token starts no CI, so with required checks it cannot be merged. Add a fine-grained personal access token for this repository, with read and write access to contents and pull requests, as the secret `RELEASE_TOKEN`: CI then opens the pull request with it, and the checks run on it.
