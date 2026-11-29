@@ -86,3 +86,17 @@ describe("invite endpoints", () => {
     expect(await (await handleHttp(new Request(`${R}/`), new MemoryInviteStore()))!.text()).toContain("Viska relay");
   });
 });
+
+test("every HTTP answer tells search engines not to index it", async () => {
+  const store = new MemoryInviteStore();
+  const created = await handleHttp(post("/v1/invites", { data }), store);
+  const { id } = await created.clone().json();
+  const answers = [
+    await handleHttp(new Request(R + "/"), store),
+    created,
+    await handleHttp(new Request(`${R}/v1/invites/${id}`), store),
+    await handleHttp(post(`/v1/invites/${id}`), store),
+    await handleHttp(new Request(R + "/nope"), store),
+  ];
+  for (const r of answers) expect(r.headers.get("x-robots-tag")).toBe("noindex, nofollow, noarchive");
+});
