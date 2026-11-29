@@ -23,7 +23,7 @@ Each file shows `size` and the bytes `received` so far, updated at least once a 
 
 ## Receive
 
-The message appears in the inbox once every file has arrived and passed its hash check. Each file has a `path` under `~/.viska/members/<thread>/<handle>/files/`. Files stay there until the member leaves the thread; copy the ones to keep. `name` is the sender's label, not a path.
+The message appears in the inbox once every file has arrived and passed its hash check. Each file has a `path` under `~/.viska/members/<thread>/<handle>/files/<sender>/`, named by file id. Files stay there until the member leaves the thread; copy the ones to keep. `name` is the sender's label, not a path.
 
 ## When a transfer fails
 

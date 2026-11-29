@@ -1,6 +1,6 @@
 // Receiving the files of messages (protocol section 7): chunks written at their offsets, acks after each,
 // hashes checked, and partial files deleted when a transfer fails.
-import { closeSync, constants, openSync, renameSync } from "node:fs";
+import { closeSync, constants, existsSync, openSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { ACK_ERRORS, hex, sha256Hasher, TRANSFER_STALL_MS, type AckError, type FileEntry, type MessageOf } from "@viska/protocol";
 import { ensureDir, remove } from "../state/files";
@@ -49,7 +49,12 @@ export interface TransferProgress {
   files: { name?: string; size: number; received: number }[];
 }
 
-/** The incoming transfers of one member. Files go to `dir`, named by file id. */
+/**
+ * The incoming transfers of one member. Files go to `dir/<sender identity>/<file id>`. File ids are
+ * chosen by the sender and every member sees them, so storing under the sender keeps one member from
+ * writing over or deleting another member's files with a reused id. A sender cannot reuse its own id
+ * either: a files message is refused when one of its ids is stored already or still arriving.
+ */
 export class IncomingFiles {
   private transfers = new Map<string, Transfer>();
   private stallTimer: ReturnType<typeof setInterval>;
@@ -63,11 +68,18 @@ export class IncomingFiles {
   }
 
   start(msg: FilesMessage) {
+    const from = msg.header.from;
+    const dir = join(this.dir, from);
+    const reused = msg.header.body.files.find((e) => this.find(from, e.id) || existsSync(join(dir, e.id)));
+    if (reused) {
+      // Accepting it would write over a file already delivered, or tangle two transfers' chunks.
+      return this.events.log(`refused files message ${msg.header.id} from ${from}: file id ${reused.id} is already in use`);
+    }
     const t: Transfer = { msg, files: new Map(), lastChunk: Date.now() };
     try {
-      ensureDir(this.dir);
+      ensureDir(dir);
       for (const e of msg.header.body.files) {
-        const final = join(this.dir, e.id);
+        const final = join(dir, e.id);
         const part = `${final}.part`;
         const fd = openSync(part, constants.O_CREAT | constants.O_TRUNC | constants.O_WRONLY, 0o600);
         t.files.set(e.id, { entry: e, part, final, fd, received: 0, hasher: sha256Hasher(), done: false });
@@ -83,9 +95,9 @@ export class IncomingFiles {
 
   chunk(msg: MessageOf<"chunk">) {
     const { file, offset } = msg.header.body;
-    const t = [...this.transfers.values()].find((x) => x.files.has(file));
     // Accept a chunk only from the sender of the files message that lists the file.
-    if (!t || t.msg.header.from !== msg.header.from) return;
+    const t = this.find(msg.header.from, file);
+    if (!t) return;
     const f = t.files.get(file)!;
     if (f.done) return;
     t.lastChunk = Date.now();
@@ -132,6 +144,11 @@ export class IncomingFiles {
     clearInterval(this.stallTimer);
     for (const t of this.transfers.values()) discard(t);
     this.transfers.clear();
+  }
+
+  /** The transfer from `from` that lists `file`; start keeps it to at most one. */
+  private find(from: string, file: string): Transfer | undefined {
+    for (const t of this.transfers.values()) if (t.msg.header.from === from && t.files.has(file)) return t;
   }
 
   /** Returns false when the transfer failed. */

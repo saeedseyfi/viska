@@ -167,7 +167,8 @@ A sender that gets no `delivered` reply because its connection dropped MAY send 
 - A receiver MUST fail the transfer when no chunk arrives for 60 s, when its connection drops, when the sender leaves, or when a check fails. It MUST then delete the partial files. When it cannot store the files, it sends an `ack` with the error `storage` for every file not yet complete.
 - A sender MUST drop a receiver from the transfer when that receiver leaves, sends an `ack` with `error`, or acknowledges nothing for 60 s. The transfer ends when every remaining receiver has acknowledged every byte.
 - A member MUST ignore an `ack` for a file it is not sending.
-- A receiver MUST store a file under its file id. `name` and `media_type` are labels only.
+- A receiver MUST store a file under its file id, kept apart for each sender, so that one member's file id never names another member's file. `name` and `media_type` are labels only.
+- A receiver MUST refuse a `files` message that lists a file id it already holds or is receiving from the same sender, and MUST NOT let a transfer write over or delete a file that another transfer delivered.
 
 ## 8. Invites
 
