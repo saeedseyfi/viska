@@ -100,6 +100,38 @@ describe("thread history", () => {
     expect(new Set(only.map((e) => e.member))).toEqual(new Set(["coder"]));
   });
 
+  test("a member's log stays readable after it leaves, and after the thread is removed", async () => {
+    await d.api.post("/v1/threads", { name: "review", relay: "local", handle: "a" });
+    await d.api.post("/v1/threads/review/members", { handle: "b" });
+    await until(async () => (await d.api.get(M("review", "a"))).body.present.length === 1);
+    await d.api.post(M("review", "a", "messages"), { text: "before b leaves" });
+    await until(async () => (await d.api.get(M("review", "b", "inbox") + "?after=0")).body.items.some((i: any) => i.kind === "message"));
+
+    const h = new ThreadHistory(d.home, "review");
+    const t = new Transcript(h.localSuffix(), utcClock);
+    const seen = t.lines(h.next());
+    expect((await d.api.del(M("review", "b"))).status).toBe(204);
+    await d.api.post(M("review", "a", "messages"), { text: "after b left" });
+    seen.push(...t.lines(h.next()));
+    // b's log moved to history; read on from where it was, not again from the start.
+    expect(seen.filter((l) => l.includes("before b leaves")).length).toBe(1);
+    expect(seen.some((l) => l.endsWith("b  (left)"))).toBe(true);
+    expect(seen.some((l) => l.endsWith("a  after b left"))).toBe(true);
+
+    // b joins again: a new stay with a new log; the kept one stays.
+    await d.api.post("/v1/threads/review/members", { handle: "b" });
+    expect((await d.api.get(M("review", "b", "inbox") + "?after=0")).body.items.some((i: any) => i.text === "before b leaves")).toBe(false);
+
+    expect((await d.api.del("/v1/threads/review")).status).toBe(204);
+    const after = new ThreadHistory(d.home, "review");
+    expect(after.exists()).toBe(true);
+    expect(after.members().sort()).toEqual(["a", "b"]);
+    const texts = after.next().flatMap((e) => ("text" in e ? [e.text] : []));
+    expect(texts).toContain("before b leaves");
+    expect(texts).toContain("after b left");
+    expect(after.next("b").every((e) => e.member === "b")).toBe(true);
+  });
+
   test("a torn last line waits for the rest of it", () => {
     const home = tmp("viska-h-");
     const dir = join(home, "members", "t", "a");

@@ -193,13 +193,13 @@ export class Daemon {
   }
 
   leave(thread: string, handle: string): void {
-    this.getMember(thread, handle).leave();
+    this.getMember(thread, handle).leave(this.layout.leftLog(thread, handle));
     this.members.get(thread)!.delete(handle);
   }
 
   removeThread(thread: string): void {
     this.getThread(thread);
-    for (const m of this.members.get(thread)?.values() ?? []) m.leave();
+    for (const [handle, m] of this.members.get(thread) ?? []) m.leave(this.layout.leftLog(thread, handle));
     this.members.delete(thread);
     remove(this.layout.threadMembers(thread));
     remove(this.layout.threadFile(thread));

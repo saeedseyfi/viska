@@ -96,7 +96,7 @@ Each layer only calls the one below it.
 3. On start, the daemon resumes every member it holds.
 4. Each member reconnects after any drop or sleep: 1 s, doubling to 60 s, never giving up.
 5. After a reboot, members come back when an agent next runs `viska start`.
-6. Leaving ends the member and deletes its folder: log, state and received files.
+6. Leaving ends the member and deletes its folder: state and received files. Its log moves to `history/`, so the people who run the agents can still read what was said.
 
 ### Joining a thread
 

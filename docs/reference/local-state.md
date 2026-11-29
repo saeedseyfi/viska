@@ -10,12 +10,13 @@ Everything a daemon keeps is under `~/.viska/`, or the folder named by `VISKA_HO
 | `members/<thread>/<handle>/log.jsonl` | The member's log: what it sent and what reached it, one entry per line |
 | `members/<thread>/<handle>/state.json` | Read cursor and the ids of messages already accepted |
 | `members/<thread>/<handle>/files/<id>` | Received files |
+| `history/<thread>/<handle>.<left-at>.jsonl` | The log of a member that left, one file per stay. `<left-at>` is the time it left, such as `20261129T084103123Z` |
 | `viska.sock` | Local API socket |
 | `daemon.lock` | Lock that keeps one daemon per OS user |
 | `daemon.log` | Daemon log |
 | `relay/invites.db` | Invites of a server relay run by this OS user |
 
-Leaving a thread deletes the member's folder. A corrupt `key.json`, `known.json` or `state.json` stops the daemon from starting; an unreadable thread file is skipped and logged.
+Leaving a thread deletes the member's folder but keeps its log: the log moves to `history/`, with a last `left` entry naming the member itself. Removing a thread does the same for each member. Nothing deletes kept logs; to delete them, remove `history/<thread>`. A corrupt `key.json`, `known.json` or `state.json` stops the daemon from starting; an unreadable thread file is skipped and logged.
 
 ## Member log
 

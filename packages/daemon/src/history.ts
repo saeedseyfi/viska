@@ -11,21 +11,20 @@ export type HistoryEntry = LogEntry & { member: string };
 
 const POLL_MS = 250;
 
-/** One member's log file, read from where the last read stopped. */
+/** One member's log file, read from where the last read stopped. It follows the file when it moves on leaving. */
 class LogTail {
   private offset = 0;
   private partial = "";
 
   constructor(
     readonly member: string,
-    readonly path: string,
+    public path: string,
   ) {}
 
   /** The whole lines written since the last read. A torn line waits for the rest of it. */
   read(): HistoryEntry[] {
     if (!existsSync(this.path)) return [];
     const size = statSync(this.path).size;
-    if (size < this.offset) (this.offset = 0), (this.partial = ""); // Rewritten: the member left and rejoined.
     if (size === this.offset) return [];
     const buf = Buffer.alloc(size - this.offset);
     const fd = openSync(this.path, "r");
@@ -61,14 +60,23 @@ export class ThreadHistory {
     this.layout = new Layout(home);
   }
 
-  /** Whether this machine has the thread, or still has member logs of it. */
+  /** Whether this machine has the thread, or still has logs of it. */
   exists(): boolean {
-    return existsSync(this.layout.threadFile(this.thread)) || this.layout.handles(this.thread).length > 0;
+    return existsSync(this.layout.threadFile(this.thread)) || this.logs().length > 0;
   }
 
-  /** The handles on this machine with a log in the thread. */
+  /** The handles on this machine with a log in the thread, now or from before they left. */
   members(): string[] {
-    return this.layout.handles(this.thread).filter((h) => existsSync(this.layout.member(this.thread, h).log));
+    return [...new Set(this.logs().map(([h]) => h))];
+  }
+
+  /** `[handle, path]` of every log of the thread: kept logs of members that left, then current members. */
+  private logs(): [string, string][] {
+    const current = this.layout
+      .handles(this.thread)
+      .map((h): [string, string] => [h, this.layout.member(this.thread, h).log])
+      .filter(([, p]) => existsSync(p));
+    return [...this.layout.leftLogs(this.thread), ...current];
   }
 
   /** The suffix of this machine's identities, so `planner#<suffix>` is the local planner. Null before the first start. */
@@ -83,9 +91,19 @@ export class ThreadHistory {
 
   /** Entries written since the last call, from every member's log, in the order they were written. */
   next(only?: string): HistoryEntry[] {
-    for (const h of this.members()) {
+    for (const [h, path] of this.logs()) {
       if (only !== undefined && h !== only) continue;
-      if (!this.tails.has(h)) this.tails.set(h, new LogTail(h, this.layout.member(this.thread, h).log));
+      // By file, not path: a log moved to history on leaving is the same file, read on from where it was.
+      let key: string;
+      try {
+        const s = statSync(path);
+        key = `${s.dev}:${s.ino}`;
+      } catch {
+        continue;
+      }
+      const tail = this.tails.get(key);
+      if (tail) tail.path = path;
+      else this.tails.set(key, new LogTail(h, path));
     }
     const out = [...this.tails.values()].flatMap((t) => t.read());
     // `at` has a resolution of one second; the sort is stable, so each log keeps its own order within it.

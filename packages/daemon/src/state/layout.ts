@@ -16,6 +16,8 @@ export class Layout {
   readonly log: string;
   readonly threads: string;
   readonly members: string;
+  /** Logs of members that left, kept for the people who run the agents. */
+  readonly history: string;
 
   constructor(readonly home: string) {
     this.key = join(home, "key.json");
@@ -25,6 +27,7 @@ export class Layout {
     this.log = join(home, "daemon.log");
     this.threads = join(home, "threads");
     this.members = join(home, "members");
+    this.history = join(home, "history");
   }
 
   /** Creates the home folder, open to its OS user only. */
@@ -40,6 +43,15 @@ export class Layout {
   threadNames = () => listDir(this.threads).flatMap((f) => (f.endsWith(".thread") ? [f.slice(0, -".thread".length)] : []));
   handles = (thread: string) => listDir(this.threadMembers(thread));
   threadMembers = (thread: string) => join(this.members, thread);
+  /** Where a member's log goes when it leaves: one file per stay, named by when it left. */
+  leftLog = (thread: string, handle: string, at = new Date()) =>
+    join(this.history, thread, `${handle}.${at.toISOString().replace(/[-:]/g, "").replace(".", "")}.jsonl`);
+  /** The kept logs of a thread: `[handle, path]` for each. */
+  leftLogs = (thread: string): [string, string][] =>
+    listDir(join(this.history, thread)).flatMap((f) => {
+      const m = /^([a-z0-9-]{1,32})\.\d{8}T\d{9}Z\.jsonl$/.exec(f);
+      return m ? [[m[1]!, join(this.history, thread, f)] as [string, string]] : [];
+    });
   member = (thread: string, handle: string) => new MemberLayout(join(this.members, thread, handle));
 }
 
