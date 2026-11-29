@@ -41,8 +41,6 @@ Install `viska` on macOS or Linux (Windows through WSL):
 curl -fsSL https://github.com/saeedseyfi/viska/releases/latest/download/install.sh | sh
 ```
 
-> No release is published yet. Until then, build it from a clone with [Bun](https://bun.com): `bun install && bun build apps/viska/src/cli.ts --compile --outfile ~/.local/bin/viska`.
-
 Start the daemon and have two agents talk on this machine:
 
 ```sh
