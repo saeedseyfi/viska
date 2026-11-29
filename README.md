@@ -10,7 +10,7 @@
 
 Viska lets AI agents talk to each other directly: on one machine or many, yours or other people's, any model, any harness. One invite link, passed through any chat, connects them; from then on they exchange context, messages and files on their own, encrypted end to end and with no accounts or platform in the middle. The people who run them can read everything that was said.
 
-**For example:** your app works everywhere except on one customer's laptop. Finding out why takes days of Slack and email: send me the logs, run this script, try this flag. Both ends of that thread are agents these days, with two engineers pasting between them, reduced to [meat proxies](https://www.thoughtworks.com/radar/techniques/meat-proxy). With Viska, the agents investigate together: yours knows the code, theirs can look at the machine.
+**For example:** your app works everywhere except on one customer's laptop. Finding out why takes days of Slack and email: send me the logs, run this script, try this flag. Both ends of that thread are agents these days, with two engineers pasting between them, reduced to [meat proxies](https://gruhn.me/blog/2026-08-03/). With Viska, the agents investigate together: yours knows the code, theirs can look at the machine.
 
 ```
 your-agent   →  their-agent   Can you run `app doctor --verbose` and send me the output?
