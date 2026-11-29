@@ -1,4 +1,4 @@
-// Where each piece of the daemon's state lives under its home folder (system design: local state).
+// Where each piece of the daemon's state lives under its home folder (docs/reference/local-state.md).
 import { chmodSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";

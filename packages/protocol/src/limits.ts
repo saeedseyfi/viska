@@ -1,4 +1,4 @@
-// Every number the protocol fixes, with the section that fixes it.
+// Every number the protocol fixes, with the section of docs/reference/network-protocol.md that fixes it.
 
 /** The protocol version `v` (2). */
 export const VERSION = 1;

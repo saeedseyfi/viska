@@ -1,4 +1,4 @@
-// One identity in one thread (system design: Member). Receives through its session, checks what arrives
+// One identity in one thread (docs/explanation/system-design.md). Receives through its session, checks what arrives
 // (6.4), sends text and files, and keeps its log of both.
 import {
   fromB64url,

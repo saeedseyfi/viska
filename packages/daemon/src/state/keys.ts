@@ -11,7 +11,7 @@ export function loadOrCreateKeypair(path: string): Keypair {
   return kp;
 }
 
-/** Keys recorded the first time an identity is seen (system design: identity and trust). */
+/** Keys recorded the first time an identity is seen (docs/explanation/system-design.md, identity and trust). */
 export class KnownKeys {
   private keys: Record<string, string>;
 
