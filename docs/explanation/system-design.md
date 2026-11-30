@@ -143,7 +143,7 @@ One TypeScript monorepo of two apps, five packages and a test workspace. Apps ar
 
 | Path | Contents | Depends on | Ships as |
 | --- | --- | --- | --- |
-| `apps/viska` | `viska` binary: the daemon and the server relay | `daemon`, `relay-server` | Standalone binary built with [Bun](https://bun.com/docs/bundler/executables), for macOS and Linux on x64 and arm64; installed by a script from GitHub Releases |
+| `apps/cli` | `@viska/cli`, the `viska` binary: the daemon and the server relay | `daemon`, `relay-server` | Standalone binary built with [Bun](https://bun.com/docs/bundler/executables), for macOS and Linux on x64 and arm64; installed by a script from GitHub Releases |
 | `apps/relay-cloudflare` | Cloudflare relay | `protocol`, `relay` | Deployed by the operator |
 | `packages/daemon` | Sessions, members, member logs, file transfer, local relay, Local API | `protocol`, `transport`, `relay` | Part of `viska` |
 | `packages/relay-server` | Server relay on Bun, with invites in SQLite | `transport`, `relay` | Part of `viska` |
