@@ -1,6 +1,6 @@
 # Release Viska
 
-Releases are automatic. Each change describes how it bumps the packages it touches, [Changesets](https://github.com/changesets/changesets) computes the new versions from those descriptions and the current ones, and CI publishes `viska` when its version changes. Nobody tags by hand.
+Releases are automatic. Each change describes how it bumps the packages it touches, [Changesets](https://github.com/changesets/changesets) computes the new versions from those descriptions and the current ones, and CI publishes the `viska` binary when the version of `@viska/cli`, the package that builds it, changes. Nobody tags by hand.
 
 ## 1. Describe your change
 
@@ -18,7 +18,7 @@ Pick the packages the change affects, a bump for each, and write one or two sent
 | `minor` | Something new that keeps the old working: a new endpoint, field, message type or command |
 | `patch` | A fix or an internal change that users do not see |
 
-Packages that depend on a bumped package get a patch bump of their own, so `viska` gets a new version whenever any package inside it changes.
+Packages that depend on a bumped package get a patch bump of their own, so `@viska/cli` gets a new version whenever any package inside it changes.
 
 The `changeset` check fails a pull request that changes a package without a changeset. Changes outside the packages, such as docs or CI, pass without one. A package change that needs no release, such as a test or a comment, passes with an empty changeset: `bun run changeset --empty`.
 
@@ -30,7 +30,7 @@ Approve its workflow run, review it like any other pull request, and merge it on
 
 ## 3. CI publishes
 
-On the merge, CI sees a `viska` version with no release yet and:
+On the merge, CI sees a `@viska/cli` version with no release yet and:
 
 1. builds `viska` for Linux and macOS on x64 and arm64, with a SHA-256 checksum for each;
 2. publishes them with `install.sh` as the GitHub release `v<version>`. Its notes list every change described in the packages bumped since the previous release, then their new versions ([`scripts/release-notes.ts`](../../scripts/release-notes.ts));

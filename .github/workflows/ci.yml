@@ -29,7 +29,7 @@ jobs:
       - run: bunx changeset status --since=origin/${{ github.base_ref }}
 
   # On main: pending changesets go into a "Version Packages" pull request. Merging it bumps the
-  # versions; the next run then finds a viska version with no release yet and publishes it.
+  # versions; the next run then finds a @viska/cli version with no release yet and publishes it.
   release:
     if: github.event_name == 'push'
     needs: test
@@ -59,7 +59,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          v="$(jq -r .version apps/viska/package.json)"
+          v="$(jq -r .version apps/cli/package.json)"
           echo "version=$v" >> "$GITHUB_OUTPUT"
           if gh release view "v$v" >/dev/null 2>&1; then
             echo "release=false" >> "$GITHUB_OUTPUT"
@@ -71,7 +71,7 @@ jobs:
         run: |
           mkdir -p dist
           for t in linux-x64 linux-arm64 darwin-x64 darwin-arm64; do
-            bun build apps/viska/src/cli.ts --compile --target=bun-$t --outfile dist/viska-$t
+            bun build apps/cli/src/cli.ts --compile --target=bun-$t --outfile dist/viska-$t
             (cd dist && sha256sum viska-$t > viska-$t.sha256)
           done
           cp install.sh dist/install.sh

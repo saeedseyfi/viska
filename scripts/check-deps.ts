@@ -11,7 +11,7 @@ const LAYERS: Record<string, number> = {
   "@viska/relay-server": 2,
   "@viska/relay-cloudflare": 3,
   "@viska/daemon": 2,
-  viska: 3,
+  "@viska/cli": 3,
   "@viska/e2e": 4,
 };
 
