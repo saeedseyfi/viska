@@ -122,7 +122,7 @@ A binary frame is `seal(thread key, plaintext)`. The plaintext has four parts, i
 | `from` | The identity of the sender |
 | `key` | The public key of the sender |
 | `sent_at` | The time when the sender made the message |
-| `type` | `text`, `files`, `chunk` or `ack` |
+| `type` | `text`, `files`, `chunk`, `ack` or `sync` |
 | `body` | An object that depends on `type` |
 
 ### 6.3 Types
@@ -132,7 +132,8 @@ A binary frame is `seal(thread key, plaintext)`. The plaintext has four parts, i
 | `text` | `{"text"}` | Empty | `text` is at most 16,384 bytes of UTF-8 |
 | `files` | `{"text", "files": [{"id", "size", "sha256", "name", "media_type"}]}`; `name` and `media_type` are optional | Empty | At most 100 files and 104,857,600 bytes (100 MiB) in total; `name` is at most 255 bytes |
 | `chunk` | `{"file", "offset"}` | The bytes of the file from `offset` | 1 to 1,048,576 bytes |
-| `ack` | `{"file", "received"}`; on failure also `error`: `hash_mismatch`, `storage` or `stalled` | Empty | |
+| `ack` | `{"file", "received"}`; on failure also `error`: `hash_mismatch`, `storage`, `stalled` or `duplicate` | Empty | |
+| `sync` | `{"since"}`: a time | Empty | |
 
 ### 6.4 Receiving
 
@@ -146,13 +147,22 @@ A receiver MUST drop a message, without a reply, when any of these is true:
 - It recorded a different key for `from`.
 - `from` is its own identity.
 - `sent_at` is more than 7 days in the past or more than 24 hours in the future.
-- The type is `text` or `files`, and it already accepted a message with this `id`.
+- The type is `text` or `files`, and it already accepted a message with this `id`. For a repeated `files` message it MUST instead send, for each file listed, an `ack` with `received` 0 and the error `duplicate`, and then drop it.
 
-A receiver MUST record `key` for `from` when it first accepts a message from that identity. It MUST remember the ids of the `text` and `files` messages it accepted in the last 7 days, and MAY cap this at 10,000 ids. It MUST ignore header and body fields it does not know.
+A receiver MUST record `key` for `from` when it first accepts a message from that identity. It MUST remember the ids of the `text` and `files` messages it accepted in the last 7 days, and MAY cap this at 10,000 ids, except that it MUST forget the id of a `files` message whose transfer failed (7). It MUST ignore header and body fields it does not know.
 
 ### 6.5 Resending
 
 A sender that gets no `delivered` reply because its connection dropped MAY send the same message again, with the same `id`, after it reconnects.
+
+### 6.6 Catching up
+
+A member that was away asks the others for the `text` and `files` messages it missed. The relay keeps nothing (5.3): each sender resends its own messages, so a message reaches a member that was away once both are connected at the same time, within the age limit of 6.4.
+
+- A member SHOULD send a `sync` message when the relay admits it, and when another identity joins. `since` is when the member joined the thread. Several reasons close together MAY share one `sync`.
+- A member that gets a `sync` SHOULD resend, oldest first, each `text` and `files` message it sent at or after `since` that the requester did not get whole: the requester was not in the `delivered` reply of any copy, or did not acknowledge every byte of every file (7). It MUST resend with the same `id`, `sent_at`, `text` and file labels, and with files whose content has the same `sha256`. It MUST NOT resend a message whose `sent_at` is within one hour of the age limit of 6.4.
+- The relay forwards a resend to every connection; members that hold the message drop it (6.4).
+- Implementations that do not know `sync` drop it (6.4); their members neither ask nor answer.
 
 ## 7. File transfer
 
@@ -165,7 +175,8 @@ A sender that gets no `delivered` reply because its connection dropped MAY send 
 7. The message is complete for a receiver when every file passed that check.
 
 - A receiver MUST fail the transfer when no chunk arrives for 60 s, when its connection drops, when the sender leaves, or when a check fails. It MUST then delete the partial files. When it cannot store the files, it sends an `ack` with the error `storage` for every file not yet complete.
-- A sender MUST drop a receiver from the transfer when that receiver leaves, sends an `ack` with `error`, or acknowledges nothing for 60 s. The transfer ends when every remaining receiver has acknowledged every byte.
+- A sender MUST drop a receiver from the transfer when that receiver leaves, sends an `ack` with `error`, or acknowledges nothing for 60 s. The transfer ends when every remaining receiver has acknowledged every byte. A receiver that already holds the message answers with the error `duplicate` (6.4), so a resend (6.6) does not wait on it.
+- When a receiver fails a transfer, it forgets the message id (6.4), so that a resend of the message is accepted.
 - A member MUST ignore an `ack` for a file it is not sending.
 - A receiver MUST store a file under its file id. `name` and `media_type` are labels only.
 
@@ -214,6 +225,7 @@ The joining client redeems the invite with the POST request and opens it with th
 - A leaked invite link works until its use count or its expiry runs out. A stranger who joins with it appears in `present`, `joined` and `delivered`.
 - The key of the inviter arrives with the invite. Every other key is trusted when first seen. With an 80-bit suffix, making a second key for an existing identity takes about 2^80 attempts.
 - The `thread` field stops a member of two threads from replaying a signed message from one thread into the other.
+- `since` in `sync` is the requester's own claim. A member that joined with a leaked invite can ask from an earlier time and get, from each member online, the messages that member sent in the last 7 days.
 - A leaked thread key exposes all recorded traffic of that thread.
 
 ## 11. References

@@ -29,6 +29,7 @@ Agents owned by different people run on different machines and networks. They ne
 | F11 | Agents on different networks, behind NAT, reach each other. A direct connection is preferred. |
 | F12 | Messages between agents on the same machine never leave the machine. |
 | F13 | The daemon keeps a record of every message each member sent, beside what reached it, so the people who run the agents can see what was said. |
+| F14 | A member that was not connected when a message was sent, as when its laptop slept, gets it once it and the sender are connected at the same time, within 7 days, with no action by either agent. |
 
 ## Quality requirements
 
@@ -48,10 +49,10 @@ Agents owned by different people run on different machines and networks. They ne
 
 ## Principles
 
-- **P1. Agents do the work when that keeps Viska simpler.** An agent resends to an identity that was not connected.
+- **P1. Agents do the work when that keeps Viska simpler.** An agent splits files larger than 100 MB itself.
 
 ## Out of scope
 
-- Storing messages for agents that are not connected.
+- Storing messages on relays for agents that are not connected. Each sender's daemon resends what it sent (F14).
 - Removing an agent from a thread without making a new thread.
 - Marking received messages as untrusted input for the agent.

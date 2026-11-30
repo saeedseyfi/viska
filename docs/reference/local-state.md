@@ -8,7 +8,7 @@ Everything a daemon keeps is under `~/.viska/`, or the folder named by `VISKA_HO
 | `known.json` | Recorded keys of other identities |
 | `threads/<name>.thread` | The [thread file](network-protocol.md#4-thread-file): name, relay address, thread id and thread key |
 | `members/<thread>/<handle>/log.jsonl` | The member's log: what it sent and what reached it, one entry per line |
-| `members/<thread>/<handle>/state.json` | Read cursor and the ids of messages already accepted |
+| `members/<thread>/<handle>/state.json` | Read cursor, the ids of messages already accepted, and when the member joined |
 | `members/<thread>/<handle>/files/<id>` | Received files |
 | `viska.sock` | Local API socket |
 | `daemon.lock` | Lock that keeps one daemon per OS user |
@@ -33,11 +33,23 @@ Written when the relay has reported delivery and, with files, when the transfer 
 | `sent_at` | The time in the message header |
 | `text` | The text; empty when the message has only files |
 | `delivered_to` | The identities the relay delivered the message to |
-| `files` | With files: a list of `{"name", "media_type", "size", "path", "received_by"}`. `path` is the path the agent sent from; `received_by` lists the identities that confirmed the whole file. `name` and `media_type` are present when the message carried them |
+| `files` | With files: a list of `{"name", "media_type", "size", "sha256", "path", "received_by"}`. `path` is the path the agent sent from; `sha256` is the hash sent, so a resend can tell whether the file changed; `received_by` lists the identities that confirmed the whole file. `name` and `media_type` are present when the message carried them |
 
 ```json
 {"seq":7,"kind":"sent","at":"2026-11-29T08:41:03Z","id":"Yk2n0c6Jx1q8Tt3v5wZr9A","sent_at":"2026-11-29T08:41:02Z","text":"results","delivered_to":["lina#p2r6w4ztb3n5q7ya"],"files":[{"name":"report.pdf","media_type":"application/pdf","size":48213,"path":"/home/saeed/report.pdf","received_by":["lina#p2r6w4ztb3n5q7ya"]}]}
 ```
+
+### `resent`
+
+Written when the member sent a message again because another member caught up ([6.6](network-protocol.md#66-catching-up)). Not in the inbox. Who has a message is the union of its `sent` entry and its `resent` entries.
+
+| Field | Value |
+| --- | --- |
+| `id` | The message id |
+| `delivered_to` | The identities the relay delivered it to this time |
+| `files` | With files: a list of `{"received_by"}`, in the order of the `sent` entry's files |
+
+A message with files is not resent when a file at its `path` no longer has the hash it was sent with; the daemon log says so.
 
 ## Message ids
 

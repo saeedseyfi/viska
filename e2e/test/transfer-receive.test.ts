@@ -188,6 +188,10 @@ describe("receiving files", () => {
     await sam.sendFile(entries[0]!.id, data);
     await sleep(150);
     expect((await inbox()).filter((i) => i.kind === "message").length).toBe(1);
-    expect(sam.acks().length).toBe(1);
+    // The first copy's chunk ack, then the repeat answered as a duplicate (7), and no ack for the repeated chunk.
+    expect(sam.acks().map(ackBody)).toEqual([
+      { file: entries[0]!.id, received: 10 },
+      { file: entries[0]!.id, received: 0, error: "duplicate" },
+    ]);
   });
 });

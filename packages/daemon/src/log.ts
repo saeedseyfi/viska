@@ -10,6 +10,8 @@ export interface SentFile {
   name?: string;
   media_type?: string;
   size: number;
+  /** The hash sent, so a resend can tell whether the file at `path` changed. Absent in entries written before resends existed. */
+  sha256?: string;
   path: string;
   received_by: string[];
 }
@@ -33,7 +35,17 @@ export type SentEntry = {
   files?: SentFile[];
 };
 
-export type LogEntry = InboxItem | SentEntry;
+/** A message sent again when a member caught up (6.6), with who it reached this time. */
+export type ResentEntry = {
+  seq: number;
+  kind: "resent";
+  at: string;
+  id: string;
+  delivered_to: string[];
+  files?: { received_by: string[] }[];
+};
+
+export type LogEntry = InboxItem | SentEntry | ResentEntry;
 
 /** The kinds agents see in their inbox. */
 export const INBOX_KINDS = ["message", "joined", "left", "transfer_failed"] as const satisfies readonly InboxItem["kind"][];
@@ -41,7 +53,10 @@ export const INBOX_KINDS = ["message", "joined", "left", "transfer_failed"] as c
 type DistributiveOmit<T, K extends keyof any> = T extends unknown ? Omit<T, K> : never;
 export type NewEntry = DistributiveOmit<LogEntry, "seq" | "at">;
 
-const inInbox = (e: LogEntry): e is InboxItem => e.kind !== "sent";
+const gotAll = (identity: string, deliveredTo: string[], files?: { received_by: string[] }[]) =>
+  deliveredTo.includes(identity) && (files ?? []).every((f) => f.received_by.includes(identity));
+
+const inInbox = (e: LogEntry): e is InboxItem => e.kind !== "sent" && e.kind !== "resent";
 
 export class MemberLog {
   private entries: LogEntry[] = [];
@@ -62,6 +77,11 @@ export class MemberLog {
     }
   }
 
+  /** When the first entry was written, if any. */
+  get firstAt(): string | undefined {
+    return this.entries[0]?.at;
+  }
+
   private get lastSeq(): number {
     return this.entries.at(-1)?.seq ?? 0;
   }
@@ -73,6 +93,25 @@ export class MemberLog {
     appendLine(this.path, JSON.stringify(full));
     this.entries.push(full);
     if (inInbox(full)) for (const w of this.waiters) w();
+  }
+
+  /**
+   * The messages this member sent at or after `since` that `identity` did not receive whole:
+   * the relay never passed it the message, or it did not confirm every file. Oldest first.
+   */
+  missedBy(identity: string, since: number): SentEntry[] {
+    const sent = new Map<string, SentEntry>();
+    const reached = new Map<string, boolean>();
+    for (const e of this.entries) {
+      if (e.kind === "sent") {
+        if (Date.parse(e.sent_at) < since) continue;
+        sent.set(e.id, e);
+        reached.set(e.id, gotAll(identity, e.delivered_to, e.files));
+      } else if (e.kind === "resent" && sent.has(e.id) && !reached.get(e.id)) {
+        reached.set(e.id, gotAll(identity, e.delivered_to, e.files));
+      }
+    }
+    return [...sent.values()].filter((e) => !reached.get(e.id));
   }
 
   /** Inbox items after `after`, at most `limit`. */
