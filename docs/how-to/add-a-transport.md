@@ -1,6 +1,6 @@
 # Add a transport
 
-A transport carries frames between a daemon and a relay. The daemon picks it by the scheme of the thread's relay address: `local` uses an in-memory pipe, `https` and `http` use a WebSocket.
+A transport carries frames between a daemon and a relay. The daemon has one: a WebSocket, opened on the relay's address, whether that is `https://`, loopback `http://` or a Unix socket (`unix:<path>`). The in-memory pipe connects tests to a relay hub.
 
 ## 1. Implement a pipe
 
@@ -14,9 +14,9 @@ In [`packages/transport`](../../packages/transport/src), implement the `Pipe` in
 
 `memory.ts` and `websocket.ts` are the two existing pipes. A pipe knows nothing about Viska; the transport package depends on no other package.
 
-## 2. Register a dialer
+## 2. Dial with it
 
-A dialer turns a relay address and a thread id into a pipe. The daemon's dialers are keyed by scheme in [`packages/daemon/src/daemon.ts`](../../packages/daemon/src/daemon.ts). Add the new one there, or pass it to `startDaemon` in `dialers` when embedding the daemon.
+A dialer turns a relay address and a thread id into a pipe. Pass it to `startDaemon` in `dial` when embedding the daemon; it replaces the WebSocket dialer for every relay. A dialer that serves some addresses and hands the rest to `dialWebSocket` lets both work side by side.
 
 ## 3. Allow its relay addresses
 

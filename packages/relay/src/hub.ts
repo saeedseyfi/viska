@@ -1,4 +1,4 @@
-// Rooms in memory, fed by pipes. The local relay and the server relay run on it.
+// Rooms in memory, fed by pipes. The server relay runs on it, on a TCP port or a Unix socket.
 import type { Pipe } from "@viska/transport";
 import { onBinary, onClosed, onOpen, onText, sweep, type Peer, type PeerState, type Room } from "./core";
 

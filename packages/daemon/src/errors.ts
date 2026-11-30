@@ -8,7 +8,8 @@ export type ErrorCode =
   | "invite_not_found"
   | "thread_exists"
   | "member_exists"
-  | "local_thread"
+  | "invites_disabled"
+  | "too_many_invites"
   | "too_large"
   | "relay_unreachable";
 

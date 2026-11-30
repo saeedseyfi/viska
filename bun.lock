@@ -18,6 +18,7 @@
       },
       "dependencies": {
         "@viska/daemon": "workspace:*",
+        "@viska/protocol": "workspace:*",
         "@viska/relay-server": "workspace:*",
       },
     },
@@ -48,8 +49,10 @@
       "version": "0.1.1",
       "dependencies": {
         "@viska/protocol": "workspace:*",
-        "@viska/relay": "workspace:*",
         "@viska/transport": "workspace:*",
+      },
+      "devDependencies": {
+        "@viska/relay": "workspace:*",
       },
     },
     "packages/protocol": {

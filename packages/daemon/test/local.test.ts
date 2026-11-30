@@ -3,7 +3,8 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MAX_TEXT } from "@viska/protocol";
 import { startDaemon } from "../src/run";
-import { cleanup, Layout, memberPath as M, testDaemon, tmp, until } from "../src/testing";
+import { cleanup, Layout, memberPath as M, tmp, until } from "../src/testing";
+import { hubDaemon as testDaemon } from "./hub";
 
 describe("local threads", () => {
   const d = testDaemon();
@@ -103,7 +104,10 @@ describe("local threads", () => {
     expect((await d.api.post("/v1/threads", "not json")).body.error.code).toBe("bad_request");
     expect((await d.api.get(M("nope", "a", "inbox"))).status).toBe(404);
     expect((await d.api.post("/v1/threads/pairing/members", { handle: "coder" })).body.error.code).toBe("member_exists");
-    expect((await d.api.post("/v1/threads/pairing/invites", { handle: "coder" })).body.error.code).toBe("local_thread");
+    expect((await d.api.post("/v1/threads", { name: "pairing", relay: "https://relay.example", handle: "x" })).body.error.code).toBe(
+      "thread_exists",
+    );
+    expect((await d.api.post("/v1/threads", { name: "x", relay: "elsewhere", handle: "a" })).body.error.code).toBe("bad_request");
     expect((await d.api.post(M("pairing", "coder", "messages"), {})).body.error.code).toBe("bad_request");
     expect((await d.api.post(M("pairing", "coder", "messages"), { text: "x".repeat(MAX_TEXT + 1) })).status).toBe(413);
     expect((await d.api.post(M("pairing", "coder", "messages"), { files: ["/no/such/file"] })).body.error.code).toBe("file_not_found");

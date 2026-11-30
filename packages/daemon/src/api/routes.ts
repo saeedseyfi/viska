@@ -15,8 +15,9 @@ export const STATUS: Record<ErrorCode | "internal", number> = {
   invite_not_found: 404,
   thread_exists: 409,
   member_exists: 409,
-  local_thread: 409,
+  invites_disabled: 409,
   too_large: 413,
+  too_many_invites: 429,
   relay_unreachable: 503,
   // Any request: a bug in the daemon.
   internal: 500,

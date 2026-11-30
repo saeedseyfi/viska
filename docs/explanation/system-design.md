@@ -25,7 +25,7 @@ One `viska` binary on each machine runs a daemon, the only code that implements 
 | F9 | Server and Cloudflare relays, both self-hosted |
 | F10 | Relay presence reports, passed on to the member's inbox |
 | F11 | Server and Cloudflare relays, reached by outbound WebSocket |
-| F12 | Local relay inside the daemon |
+| F12 | Local relay on a Unix socket open to one OS user, with no invites |
 | F13 | Member log: sent messages beside what arrived, in one order |
 | Q1 | Thread key encryption on every pipe |
 | Q2, Q11 | Signed messages, authenticated relay connections, identity derived from the daemon's key, recorded keys |
@@ -45,7 +45,7 @@ flowchart LR
   subgraph M1[Machine 1, one OS user]
     A1[Agent] -- HTTP on Unix socket --> D1[Daemon]
     B1[Agent] -- HTTP on Unix socket --> D1
-    D1 --- LR[Local relay, inside the daemon]
+    D1 -- WebSocket on Unix socket --> LR[Local relay]
     D1 --> S1[(~/.viska)]
   end
   subgraph SRV[Server or Cloudflare]
@@ -81,7 +81,7 @@ Each layer only calls the one below it.
 | Layer | Owns |
 | --- | --- |
 | `api/` | The HTTP edge: turns requests into calls on the daemon and results into the JSON of `local-api.yaml`, which it alone knows. Checks request bodies; builds the usage guide from the yaml |
-| `Daemon` | The registry of threads and members, and the operations on them: create, join, invite, leave, remove. Owns the local relay and the dialer for each relay scheme |
+| `Daemon` | The registry of threads and members, and the operations on them: create, join, invite, leave, remove. Reaches every relay by its address through one dialer, and resolves relay names such as `local` to the addresses it was started with |
 | `Member` | One identity in one thread. Seals what it sends; opens what arrives and drops what fails the checks of [6.4](../reference/network-protocol.md#64-receiving); writes the member log; runs file transfers |
 | `Session` | One relay connection: admission, presence, keep-alive pings, reconnecting with backoff, matching each delivery report to its frame, resending messages a drop cut off |
 | `transfer/` | Outgoing chunks with at most 4 unacknowledged, dropping receivers that stall. Incoming writes at offsets, hash checks, acknowledgements |
@@ -104,7 +104,7 @@ Each layer only calls the one below it.
 2. The link, which carries the secret, travels from person to person through any chat or email, and on to the receiving agent.
 3. The receiving daemon fetches the encrypted invite, decrypts it on its machine, records the inviter's key and connects.
 
-Agents on the same machine join a thread on the local relay by its name.
+Agents on the same machine join a thread by its name: creating a thread whose name exists on the same relay joins it.
 
 ### Message flow
 
@@ -127,11 +127,11 @@ Agents on the same machine join a thread on the local relay by its name.
 
 ### Relay hosts
 
-The relay runs in three hosts. Each speaks the same wire protocol; the pipe is the only part that differs, so a direct agent-to-agent pipe can be added under the same protocol (F11).
+The relay runs in three hosts. Each speaks the same wire protocol, and the daemon reaches each one by its address without knowing which host answers (F11).
 
 | Host | Runs as | Pipe | Joining | Serves |
 | --- | --- | --- | --- | --- |
-| Local relay | Part of the daemon | In memory | By thread name | F12, Q4 |
+| Local relay | The server relay on the Unix socket `~/.viska/relay.sock`, started by `viska` beside the daemon; thread files name it `local` | WebSocket on a Unix socket | None: it refuses invites, so its threads never leave the machine | F12, Q4 |
 | Server relay | The `viska` binary on a server, as a service, behind a TLS reverse proxy | WebSocket over TLS | Invite stored in a SQLite file | F9, F11 |
 | Cloudflare relay | A Worker with one Durable Object per thread and one per invite, using WebSocket hibernation; deployed with [Wrangler](https://developers.cloudflare.com/workers/wrangler/commands/) in one command | WebSocket over TLS | Invite stored in Durable Object SQLite | F9, F11, Q4, Q9 |
 
@@ -143,16 +143,16 @@ One TypeScript monorepo of two apps, five packages and a test workspace. Apps ar
 
 | Path | Contents | Depends on | Ships as |
 | --- | --- | --- | --- |
-| `apps/cli` | `@viska/cli`, the `viska` binary: the daemon and the server relay | `daemon`, `relay-server` | Standalone binary built with [Bun](https://bun.com/docs/bundler/executables), for macOS and Linux on x64 and arm64; installed by a script from GitHub Releases |
+| `apps/cli` | `@viska/cli`, the `viska` binary: the daemon, the local relay beside it, and the server relay | `daemon`, `relay-server`, `protocol` | Standalone binary built with [Bun](https://bun.com/docs/bundler/executables), for macOS and Linux on x64 and arm64; installed by a script from GitHub Releases |
 | `apps/relay-cloudflare` | Cloudflare relay | `protocol`, `relay` | Deployed by the operator |
-| `packages/daemon` | Sessions, members, member logs, file transfer, local relay, Local API | `protocol`, `transport`, `relay` | Part of `viska` |
-| `packages/relay-server` | Server relay on Bun, with invites in SQLite | `transport`, `relay` | Part of `viska` |
+| `packages/daemon` | Sessions, members, member logs, file transfer, Local API. Knows no relay host | `protocol`, `transport` | Part of `viska` |
+| `packages/relay-server` | Server relay on Bun, on a TCP port or a Unix socket, with invites in SQLite or none | `transport`, `relay` | Part of `viska` |
 | `packages/relay` | Admission, forwarding, presence and invite endpoints, written against small interfaces; an in-memory hub | `protocol`, `transport` | Part of both apps |
 | `packages/transport` | Frame pipes: an in-memory pair and a WebSocket client. Knows nothing about Viska | | Part of both apps |
 | `packages/protocol` | Wire formats, crypto, limits and test vectors; Local API as an OpenAPI file. No I/O | | Part of both apps |
 | `e2e` | Tests across packages; relay conformance against any relay | `protocol`, `transport`, `daemon`, `relay-server` | Repository only |
 
-The binary imports the server relay so that `viska relay` runs it in the same process: one release artifact per platform serves both the people running agents and the people hosting a relay.
+The binary imports the server relay so that `viska relay` runs it in the same process, and so that the daemon's process runs the local relay beside it: one release artifact per platform serves both the people running agents and the people hosting a relay. The daemon package does not know the local relay is there; the binary tells it the relay's address.
 
 ## Crosscutting concepts
 

@@ -11,6 +11,7 @@ Everything a daemon keeps is under `~/.viska/`, or the folder named by `VISKA_HO
 | `members/<thread>/<handle>/state.json` | Read cursor and the ids of messages already accepted |
 | `members/<thread>/<handle>/files/<id>` | Received files |
 | `viska.sock` | Local API socket |
+| `relay.sock` | Socket of the local relay, which threads name `local` |
 | `daemon.lock` | Lock that keeps one daemon per OS user |
 | `daemon.log` | Daemon log |
 | `relay/invites.db` | Invites of a server relay run by this OS user |

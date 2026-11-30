@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { cleanup, memberPath as M, testDaemon, until } from "../src/testing";
+import { cleanup, memberPath as M, until } from "../src/testing";
+import { hubDaemon as testDaemon } from "./hub";
 
 test("a wait longer than Bun's default idle timeout holds", async () => {
   const d = testDaemon();

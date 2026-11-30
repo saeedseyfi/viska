@@ -2,7 +2,7 @@
 // and running it in the foreground until a signal.
 import { closeSync, openSync } from "node:fs";
 import { LocalApiClient } from "./api/client";
-import { startDaemon } from "./run";
+import { startDaemon, type StartOptions } from "./run";
 import { readPid } from "./state/lock";
 import { HOME_ENV } from "@viska/protocol";
 import { Layout } from "./state/layout";
@@ -70,9 +70,9 @@ export class DaemonProcess {
 }
 
 /** Runs the daemon in this process until SIGTERM or SIGINT. */
-export function runDaemon(home: string, version: string): Promise<never> {
+export function runDaemon(home: string, version: string, opts: Omit<StartOptions, "home"> = {}): Promise<never> {
   process.umask(0o077);
-  const running = startDaemon({ home });
+  const running = startDaemon({ ...opts, home });
   running.daemon.log(`daemon ${version} pid ${process.pid} listening on ${running.socket}`);
   const shutdown = async () => {
     await running.stop();

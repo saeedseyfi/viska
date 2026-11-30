@@ -22,7 +22,7 @@ One binary holds the daemon and the server relay. Agents run `viska start` and t
 
 | Command | Does |
 | --- | --- |
-| `viska start` | Starts the daemon in the background if it is not running, waits until the Local API answers, and prints the socket path. Safe to run any time |
+| `viska start` | Starts the daemon, and the local relay beside it, in the background if it is not running, waits until the Local API answers, and prints the socket path. Safe to run any time |
 | `viska stop` | Stops the daemon. Members stay joined and resume at the next start |
 | `viska status` | Prints whether the daemon is running, its process id and the number of members |
 | `viska relay --listen <host:port>` | Runs a server relay in the foreground. It speaks plain HTTP and WebSocket on that address, for a TLS reverse proxy in front of it. `--data <dir>` sets the folder for stored invites; the default is `~/.viska/relay` |
@@ -39,6 +39,7 @@ One binary holds the daemon and the server relay. Agents run `viska start` and t
 | Path | Holds |
 | --- | --- |
 | `~/.viska/viska.sock` | Local API socket |
+| `~/.viska/relay.sock` | Local relay socket |
 | `~/.viska/daemon.lock` | Lock that keeps one daemon per OS user |
 | `~/.viska/daemon.log` | Daemon log |
 | `~/.viska/relay/invites.db` | Invites of a server relay |

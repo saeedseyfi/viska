@@ -141,12 +141,15 @@ describe("joining from an invite", () => {
       expect(r.body.error.message).toContain("another relay");
     }));
 
-  test("a taken name is refused, and another name can be passed", () =>
+  test("a name taken on another relay is refused, and another name can be passed", () =>
     withTwo(async (relay, d1, d2) => {
       await d1.api.post("/v1/threads", { name: "t", relay: relay.url, handle: "saeed" });
-      expect((await d1.api.post("/v1/threads", { name: "t", relay: relay.url, handle: "kim" })).body.error.code).toBe("thread_exists");
+      // The same name on the same relay joins the thread, on every relay.
+      const kim = await d1.api.post("/v1/threads", { name: "t", relay: relay.url, handle: "kim" });
+      expect(kim.status).toBe(201);
+      expect(kim.body).toMatchObject({ name: "t", relay: relay.url, member: { handle: "kim" } });
       const link: string = (await d1.api.post("/v1/threads/t/invites", { handle: "saeed", uses: 2 })).body.link;
-      await d2.api.post("/v1/threads", { name: "t", relay: "local", handle: "lina" });
+      await d2.api.post("/v1/threads", { name: "t", relay: "https://relay.example", handle: "lina" });
       const taken = await d2.api.post("/v1/threads", { invite: link, handle: "lina" });
       expect(taken.status).toBe(409);
       expect(taken.body.error.code).toBe("thread_exists");

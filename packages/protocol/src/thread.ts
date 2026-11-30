@@ -54,7 +54,33 @@ export function parseThreadFile(raw: unknown): ThreadFile | null {
 const threadPath = (threadId: string) => `/v1/threads/${threadId}`;
 export const THREAD_PATH_RE = /^\/v1\/threads\/([^/]+)$/;
 
-/** The WebSocket URL for a thread on a server or Cloudflare relay (5.1). */
+/**
+ * A relay on this machine, reached by a Unix socket: `unix:<absolute path>`. A client is configured with it;
+ * thread files name such a relay `local` (4), so a moved home folder keeps working.
+ */
+export const UNIX_RELAY_PREFIX = "unix:";
+
+/** The socket path of a `unix:` relay address, or null for any other address. */
+export function unixRelayPath(relay: string): string | null {
+  if (!relay.startsWith(UNIX_RELAY_PREFIX)) return null;
+  const path = relay.slice(UNIX_RELAY_PREFIX.length);
+  return path.startsWith("/") && !path.includes(":") ? path : null;
+}
+
+/** An address a client can reach: one a thread file may hold, other than `local`, or a `unix:` address. */
+export function isReachableRelay(relay: string): boolean {
+  return unixRelayPath(relay) !== null || (relay !== LOCAL_RELAY && normalizeRelay(relay) === relay);
+}
+
+/** The WebSocket URL for a thread on a relay (5.1). A `unix:` relay gets Bun's `ws+unix://<path>:<request path>`. */
 export function threadSocketUrl(relay: string, threadId: string): string {
+  const unix = unixRelayPath(relay);
+  if (unix) return `ws+unix://${unix}:${threadPath(threadId)}`;
   return relay.replace(/^http/, "ws") + threadPath(threadId);
+}
+
+/** Where to send an HTTP request to a relay: a URL, and the socket to send it over for a `unix:` relay. */
+export function relayRequestTarget(relay: string, path: string): { url: string; unix?: string } {
+  const unix = unixRelayPath(relay);
+  return unix ? { url: `http://localhost${path}`, unix } : { url: `${relay}${path}` };
 }

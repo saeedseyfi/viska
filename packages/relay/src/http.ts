@@ -2,6 +2,7 @@
 import {
   b64url,
   INVITE_PATH_RE,
+  INVITES_DISABLED,
   INVITES_PATH,
   inviteInstructions,
   isThreadId,
@@ -50,8 +51,11 @@ export interface Upgrade {
   threadId: string;
 }
 
-/** Answers every relay request except a thread WebSocket, which it returns for the host to upgrade. */
-export async function handleRequest(req: Request, invites: InviteStore, now = Date.now()): Promise<Response | Upgrade> {
+/**
+ * Answers every relay request except a thread WebSocket, which it returns for the host to upgrade.
+ * With no invite store the relay serves no invites, and refuses each invite request with 403 (8.2).
+ */
+export async function handleRequest(req: Request, invites: InviteStore | null, now = Date.now()): Promise<Response | Upgrade> {
   const url = new URL(req.url);
   const t = THREAD_PATH_RE.exec(url.pathname);
   if (t) {
@@ -60,6 +64,8 @@ export async function handleRequest(req: Request, invites: InviteStore, now = Da
     return { threadId: t[1] };
   }
   if (url.pathname === "/" && req.method === "GET") return text(`Viska relay, protocol v${VERSION}\n`);
+  if (!invites && (url.pathname === INVITES_PATH || INVITE_PATH_RE.test(url.pathname))) return error(403, INVITES_DISABLED);
+  if (!invites) return error(404, "not_found");
   if (url.pathname === INVITES_PATH && req.method === "POST") {
     let body: unknown;
     try {
