@@ -36,15 +36,16 @@ function receiver() {
   dirs.push(dir);
   const done: { from: string; files: ReceivedFile[] }[] = [];
   const failed: { from: string; reason: string }[] = [];
+  const acks: { file: string; received: number; error?: string }[] = [];
   const logs: string[] = [];
   const incoming = new IncomingFiles(dir, {
-    ack: () => {},
+    ack: (file, received, error) => acks.push({ file, received, ...(error && { error }) }),
     complete: (m, f) => done.push({ from: m.header.from, files: f }),
     failed: (m, reason) => failed.push({ from: m.header.from, reason }),
     log: (m) => logs.push(m),
   });
   open.push(incoming);
-  return { incoming, done, failed, logs };
+  return { incoming, done, failed, logs, acks };
 }
 
 function send(incoming: IncomingFiles, from: string, id: string, text: string) {
@@ -104,7 +105,8 @@ test("a sender cannot reuse its own file id to replace a file it sent before", (
 
   expect(r.done).toHaveLength(1);
   expect(readFileSync(path, "utf8")).toBe("first");
-  expect(r.logs.some((l) => l.includes("already in use"))).toBe(true);
+  expect(r.failed).toEqual([{ from: ALICE, reason: "id_in_use" }]);
+  expect(r.acks.at(-1)).toEqual({ file: FILE_ID, received: 0, error: "id_in_use" });
 });
 
 test("a sender cannot reuse a file id that is still arriving", () => {
@@ -116,7 +118,8 @@ test("a sender cannot reuse a file id that is still arriving", () => {
 
   expect(r.done).toHaveLength(1);
   expect(readFileSync(r.done[0]!.files[0]!.path, "utf8")).toBe("first");
-  expect(r.failed).toEqual([]);
+  expect(r.failed).toEqual([{ from: ALICE, reason: "id_in_use" }]);
+  expect(r.acks.filter((a) => a.error)).toEqual([{ file: FILE_ID, received: 0, error: "id_in_use" }]);
 });
 
 test("a failed transfer leaves no partial file and the id can be sent again", () => {

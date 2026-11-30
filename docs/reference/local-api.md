@@ -81,7 +81,7 @@ Without `after`, the call returns the items the member has not read yet and mark
 | `message` | `id`, `from`, `sent_at`, `text`, `files`: a list of `{"name", "media_type", "size", "path"}` | A message arrived, with its files complete and checked |
 | `joined` | `identity` | An identity connected to the thread |
 | `left` | `identity` | An identity disconnected |
-| `transfer_failed` | `id`, `from`, `reason` | The files of an incoming message did not arrive. `reason` is `stalled`, `sender_left`, `connection_lost`, `hash_mismatch` or `storage` |
+| `transfer_failed` | `id`, `from`, `reason` | The files of an incoming message did not arrive. `reason` is `stalled`, `sender_left`, `connection_lost`, `hash_mismatch`, `storage` or `id_in_use` |
 
 - After a reconnect, the daemon reports who came and went as `joined` and `left` items.
 - `path` points into `~/.viska/members/{thread}/{handle}/files/`. Files stay there until the member leaves; copy the ones to keep.

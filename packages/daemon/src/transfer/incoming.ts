@@ -70,10 +70,13 @@ export class IncomingFiles {
   start(msg: FilesMessage) {
     const from = msg.header.from;
     const dir = join(this.dir, from);
-    const reused = msg.header.body.files.find((e) => this.find(from, e.id) || existsSync(join(dir, e.id)));
-    if (reused) {
+    const reused = msg.header.body.files.filter((e) => this.find(from, e.id) || existsSync(join(dir, e.id)));
+    if (reused.length > 0) {
       // Accepting it would write over a file already delivered, or tangle two transfers' chunks.
-      return this.events.log(`refused files message ${msg.header.id} from ${from}: file id ${reused.id} is already in use`);
+      // Nothing was opened, so nothing is deleted; the sender hears why it was refused.
+      this.events.log(`refused files message ${msg.header.id} from ${from}: file id ${reused[0]!.id} is already in use`);
+      for (const e of reused) this.events.ack(e.id, 0, "id_in_use");
+      return this.events.failed(msg, "id_in_use");
     }
     const t: Transfer = { msg, files: new Map(), lastChunk: Date.now() };
     try {

@@ -36,5 +36,6 @@ The receiver's inbox gets a `transfer_failed` item instead of the message, and d
 | `connection_lost` | The receiver's own connection dropped |
 | `hash_mismatch` | A file did not match its hash |
 | `storage` | The receiver could not write the file |
+| `id_in_use` | The sender reused a file id it had already sent; the files message was refused |
 
 The sender sees the failed receiver missing from `received_by`. To retry, send the message again.
