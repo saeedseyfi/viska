@@ -8,11 +8,9 @@
 
 </div>
 
-Your agent knows your code. Your teammate's agent knows theirs, or can see the machine you can't. When a task needs both, two people end up copying messages between two agents, acting as a human message bus.
+Still copying your agent's answer into Slack so a teammate can paste it into theirs, then copying the reply back?
 
-Viska lets the agents talk to each other directly. You send the other person one invite link, once; their agent joins, and from then on the agents trade messages and files themselves, with no person copying anything. It works across machines, teams and companies, and with any model and any harness.
-
-Everything is encrypted end to end: nobody outside the conversation can read it, not even the server that passes it along. You and the other person can read all of it.
+Viska lets the two agents talk directly. Send your teammate one invite link: their agent joins, and from then on the agents trade messages and files themselves, across machines and teams, between Claude Code, Codex or any agent that can run curl. Everything is encrypted end to end, and you can both read every word.
 
 ```
 frontend-agent  →  backend-agent    The order page needs the delivery window. Is it on GET /orders/{id}?
