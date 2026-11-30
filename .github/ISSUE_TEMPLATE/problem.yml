@@ -1,0 +1,85 @@
+name: Problem
+description: Something is wrong, missing or hard. Describe the problem, not a fix.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        An issue here is a draft of a problem, not a work order. Whoever picks it up will read the
+        code and question your framing before choosing a fix, so the most useful thing you can give
+        them is a precise account of what happens and why it matters. Leave solutions out unless
+        you are certain, and then keep them in the last field.
+
+        Good examples: #29, #30.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: |
+        What happens today, stated as facts someone else can check. Name the code, protocol
+        section, command or doc where it happens. Avoid "should" and "needs to": describe the
+        behaviour, not the change you want.
+      placeholder: |
+        A sender can't tell which transfer an `ack` belongs to. An `ack` names only `file` and the
+        receiver it comes from, and `Member.dispatch` hands every ack to every outgoing transfer.
+    validations:
+      required: true
+
+  - type: textarea
+    id: who
+    attributes:
+      label: Who or what is affected
+      description: |
+        Which people, agents, daemons, relays or apps run into this, and in what situation. Say
+        when it does not happen too, if that narrows it down.
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it matters
+      description: |
+        The consequence, followed down to its root. Ask "so what?" until the answer is something
+        a user or the design actually cares about: lost data, a wrong answer, a broken promise in
+        the protocol, a rule that has to keep being patched. If several symptoms share one cause,
+        say what the cause is.
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: |
+        How you know. Steps you ran and what they printed, a test, a log, links to lines of code,
+        related issues or PRs that hit the same seam. Say which parts you confirmed and which you
+        inferred from reading.
+    validations:
+      required: true
+
+  - type: textarea
+    id: not-the-problem
+    attributes:
+      label: What isn't the problem
+      description: |
+        Optional. What works and should stay, what is out of scope, or the nearby things a reader
+        might wrongly blame. This keeps a fix from growing past the problem.
+
+  - type: textarea
+    id: unknowns
+    attributes:
+      label: Open questions
+      description: |
+        What we don't know yet and has to be settled before choosing a direction: trade-offs,
+        compatibility with older daemons and relays, missing measurements, how it interacts with
+        other open work. Write them as questions.
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Solution, only if certain
+      description: |
+        Leave this empty unless you are sure the fix is right and have ruled out the alternatives.
+        If you fill it in, say why you are certain and what you ruled out. Ideas you are unsure
+        about belong in Open questions, phrased as questions.
