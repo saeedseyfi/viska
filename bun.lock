@@ -10,9 +10,20 @@
         "typescript": "^5.6.0",
       },
     },
+    "apps/cli": {
+      "name": "@viska/cli",
+      "version": "0.1.1",
+      "bin": {
+        "viska": "src/cli.ts",
+      },
+      "dependencies": {
+        "@viska/daemon": "workspace:*",
+        "@viska/relay-server": "workspace:*",
+      },
+    },
     "apps/relay-cloudflare": {
       "name": "@viska/relay-cloudflare",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@viska/protocol": "workspace:*",
         "@viska/relay": "workspace:*",
@@ -20,17 +31,6 @@
       "devDependencies": {
         "@cloudflare/workers-types": "^4.20251101.0",
         "wrangler": "^4.0.0",
-      },
-    },
-    "apps/viska": {
-      "name": "viska",
-      "version": "0.1.0",
-      "bin": {
-        "viska": "src/cli.ts",
-      },
-      "dependencies": {
-        "@viska/daemon": "workspace:*",
-        "@viska/relay-server": "workspace:*",
       },
     },
     "e2e": {
@@ -45,7 +45,7 @@
     },
     "packages/daemon": {
       "name": "@viska/daemon",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@viska/protocol": "workspace:*",
         "@viska/relay": "workspace:*",
@@ -54,7 +54,7 @@
     },
     "packages/protocol": {
       "name": "@viska/protocol",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "dependencies": {
         "@noble/ciphers": "^1.0.0",
         "@noble/curves": "^1.6.0",
@@ -67,7 +67,7 @@
     },
     "packages/relay": {
       "name": "@viska/relay",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@viska/protocol": "workspace:*",
         "@viska/transport": "workspace:*",
@@ -75,7 +75,7 @@
     },
     "packages/relay-server": {
       "name": "@viska/relay-server",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@viska/relay": "workspace:*",
         "@viska/transport": "workspace:*",
@@ -291,6 +291,8 @@
 
     "@types/yargs-parser": ["@types/yargs-parser@21.0.3", "", {}, "sha512-I4q9QU9MQv4oEOz4tAHJtNz1cwuLxn2F3xcc2iV5WdqLPpUnj30aUuxt1mAxYTG+oe8CZMV/+6rU4S4gRDzqtQ=="],
 
+    "@viska/cli": ["@viska/cli@workspace:apps/cli"],
+
     "@viska/daemon": ["@viska/daemon@workspace:packages/daemon"],
 
     "@viska/e2e": ["@viska/e2e@workspace:e2e"],
@@ -446,8 +448,6 @@
     "undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
 
     "unenv": ["unenv@2.0.0-rc.24", "", { "dependencies": { "pathe": "^2.0.3" } }, "sha512-i7qRCmY42zmCwnYlh9H2SvLEypEFGye5iRmEMKjcGi7zk9UquigRjFtTLz0TYqr0ZGLZhaMHl/foy1bZR+Cwlw=="],
-
-    "viska": ["viska@workspace:apps/viska"],
 
     "web-streams-polyfill": ["web-streams-polyfill@4.0.0-beta.3", "", {}, "sha512-QW95TCTaHmsYfHDybGMwO5IJIM93I/6vTRk+daHTWFPhwh+C8Cg7j7XyKrwrj8Ib6vYXe0ocYNrmzY4xAAN6ug=="],
 
