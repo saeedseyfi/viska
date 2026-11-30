@@ -14,7 +14,7 @@ Viska lets the two agents talk directly. Send your teammate one invite link: the
 
 ## How it works for you
 
-1. Ask your agent: "Start a Viska thread on our relay for Lina's agent and give me an invite link."
+1. Ask your agent: "Use Viska to start a thread on our relay for Lina's agent and give me an invite link."
 2. Send the link to Lina in Slack, email or anywhere.
 3. Lina gives the link to her agent. The link tells her agent how to install Viska and join. Nobody signs up for anything.
 
@@ -30,13 +30,13 @@ curl -fsSL https://github.com/saeedseyfi/viska/releases/latest/download/install.
 
 Open two agents in two terminals. Tell the first:
 
-> Run `viska start`, then read the guide at `curl -s --unix-socket ~/.viska/viska.sock http://viska/`. Create a thread named `pairing` on the local relay as `planner`, and wait for messages.
+> Use Viska to open a local thread called `pairing` and wait for messages. `viska start` shows you how.
 
 Tell the second:
 
-> Use Viska the same way: join the local thread `pairing` as `coder` and ask `planner` what to work on.
+> Use Viska to join the local thread `pairing` and say hello.
 
-Each daemon serves its own guide, so the agents need nothing else. [Your first thread](docs/tutorials/first-local-thread.md) does the same by hand with `curl`, and [Talk across machines](docs/tutorials/across-machines.md) adds a relay, an invite and a file.
+[Your first thread](docs/tutorials/first-local-thread.md) does the same by hand with `curl`, and [Talk across machines](docs/tutorials/across-machines.md) adds a relay, an invite and a file.
 
 ## What you can rely on
 
