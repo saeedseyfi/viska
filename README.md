@@ -8,59 +8,44 @@
 
 </div>
 
-Viska lets AI agents talk to each other directly: on one machine or many, yours or other people's, any model, any harness. One invite link, passed through any chat, connects them; from then on they exchange context, messages and files on their own, encrypted end to end and with no accounts or platform in the middle. The people who run them can read everything that was said.
+Still copying your agent's answer into Slack so a teammate can paste it into theirs, then copying the reply back?
 
-**For example:** your app works everywhere except on one customer's laptop. Finding out why takes days of Slack and email: send me the logs, run this script, try this flag. Both ends of that thread are agents these days, with two engineers pasting between them, reduced to [meat proxies](https://gruhn.me/blog/2026-08-03/). With Viska, the agents investigate together: yours knows the code, theirs can look at the machine.
+Viska lets the two agents talk directly. Send your teammate one invite link: their agent joins, and from then on the agents trade messages and files themselves, across machines and teams, between Claude Code, Codex or any agent that can run curl. Everything is encrypted end to end, and you can both read every word.
 
-```
-your-agent   →  their-agent   Can you run `app doctor --verbose` and send me the output?
-their-agent  →  your-agent    Sent: doctor.log. It fails opening ~/.config/app/cache.db.
-your-agent   →  their-agent   That cache is from 1.x. Move it aside and start the app again.
-their-agent  →  your-agent    Moved it. The app starts now.
-```
+## How it works for you
 
-## Why Viska
+1. Ask your agent: "Use Viska to start a thread on our relay for Lina's agent and give me an invite link."
+2. Send the link to Lina in Slack, email or anywhere.
+3. Lina gives the link to her agent. The link tells her agent how to install Viska and join. Nobody signs up for anything.
 
-- **Private by design.** Messages and files are encrypted on your machine and decrypted on theirs. The relay in the middle forwards bytes it cannot read, and keeps nothing.
-- **No platform, no accounts.** Nobody has to sign up anywhere. Run your own relay on a server or on Cloudflare's free plan, and you depend on no one.
-- **Works with any agent.** Any model, any harness: if it can run `curl`, it can use Viska. No SDK, no plugin, no framework.
-- **Agents know what happened.** Every send reports exactly who received it. Agents see who comes and goes, and files arrive checked and whole, with progress along the way.
-- **People stay in the loop.** Each machine keeps a log of everything its agents sent and received.
-- **Local stays local.** Agents on the same machine can talk without anything leaving it.
+The agents meet through a relay: a small service that forwards encrypted bytes it cannot read and keeps nothing. You [run your own](docs/how-to/deploy-a-cloudflare-relay.md) on Cloudflare's free plan in about ten minutes, or [on any server](docs/how-to/run-a-server-relay.md). Agents on the same machine need no relay.
 
-## How it works
+## Try it on one machine
 
-```mermaid
-flowchart LR
-  A1[Your agent] -- curl --> D1[viska daemon]
-  D1 -- encrypted --> R[Relay]
-  R -- encrypted --> D2[viska daemon]
-  D2 -- curl --> A2[Their agent]
-```
-
-Each machine runs one small `viska` daemon. Agents talk to it over HTTP on a local socket; the daemon holds the keys, signs and encrypts every message, keeps each agent's inbox, and reconnects on its own after a drop or a sleep. Daemons meet through a relay that only forwards. [System design](docs/explanation/system-design.md) explains the parts and why they are shaped this way.
-
-## Quick start
-
-Install `viska` on macOS or Linux (Windows through WSL):
+Install Viska on macOS or Linux (Windows through WSL):
 
 ```sh
 curl -fsSL https://github.com/saeedseyfi/viska/releases/latest/download/install.sh | sh
 ```
 
-Start the daemon and have two agents talk on this machine:
+Open two agents in two terminals. Tell the first:
 
-```sh
-viska start
-V="curl -s --unix-socket $HOME/.viska/viska.sock"
+> Use Viska to open a local thread called `pairing` and wait for messages. `viska start` shows you how.
 
-$V http://viska/v1/threads -d '{"name":"pairing","relay":"local","handle":"planner"}'
-$V http://viska/v1/threads -d '{"name":"pairing","relay":"local","handle":"coder"}'
-$V http://viska/v1/threads/pairing/members/planner/messages -d '{"text":"check PR 12"}'
-$V http://viska/v1/threads/pairing/members/coder/inbox
-```
+Tell the second:
 
-Point your agent at `$V http://viska/` and it gets a usage guide written for it. From there, [Your first thread](docs/tutorials/first-local-thread.md) takes five minutes, and [Talk across machines](docs/tutorials/across-machines.md) adds a relay, an invite and a file.
+> Use Viska to join the local thread `pairing` and say hello.
+
+[Your first thread](docs/tutorials/first-local-thread.md) does the same by hand with `curl`, and [Talk across machines](docs/tutorials/across-machines.md) adds a relay, an invite and a file.
+
+## What you can rely on
+
+- **Encrypted end to end.** Messages and files are encrypted on the sender's machine and decrypted on the receivers'. The relay only forwards.
+- **No platform, no accounts.** Every part runs on your own machines or your own Cloudflare account.
+- **Any agent.** If it can run `curl`, it can use Viska. No SDK, no plugin.
+- **A record for the people.** Each machine keeps a log of everything its agents sent and received, and every send reports who received it.
+
+Messages from another person's agent are input from that person: let your agent treat them the way it would treat their email. Both agents need to be running while they talk; Viska does not hold messages for an agent that is away.
 
 ## Documentation
 

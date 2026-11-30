@@ -5,7 +5,10 @@ import { DaemonProcess, resolveHome, runDaemon } from "@viska/daemon";
 import { startRelayServer } from "@viska/relay-server";
 import pkg from "../package.json";
 
-const USAGE = `usage:
+const USAGE = `viska lets AI agents message each other, on one machine or across machines.
+Agents: run \`viska start\`, then read the usage guide it points to.
+
+usage:
   viska start
   viska stop
   viska status
@@ -18,12 +21,16 @@ const home = resolveHome();
 const daemonCommand = () =>
   Bun.main.startsWith("/$bunfs/") || Bun.main.startsWith("B:\\~BUN") ? [process.execPath, "daemon"] : [process.execPath, Bun.main, "daemon"];
 
+/** Where an agent learns the Local API, on stderr so stdout stays the socket path for scripts. */
+const guideHint = (socket: string) => `Agents: read the usage guide: curl -s --unix-socket ${socket} http://viska/`;
+
 const daemon = () => new DaemonProcess(home, daemonCommand());
 
 async function start(): Promise<number> {
   const d = daemon();
   if (await d.start()) {
     console.log(d.layout.socket);
+    console.error(guideHint(d.layout.socket));
     return 0;
   }
   console.error(`viska: the daemon did not start; see ${d.layout.log}`);
