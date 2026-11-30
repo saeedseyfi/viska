@@ -1,5 +1,6 @@
-// The server relay: plain HTTP and WebSocket on Bun, behind a TLS reverse proxy.
-import { mkdirSync } from "node:fs";
+// The server relay: plain HTTP and WebSocket on Bun, on a TCP port behind a TLS reverse proxy,
+// or on a Unix socket for the relay of one OS user on one machine.
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { ServerWebSocket } from "bun";
 import { error, handleRequest, RelayHub } from "@viska/relay";
@@ -11,11 +12,16 @@ const MAX_WS_MESSAGE = 32 * 1024 * 1024;
 /** How often expired invites are deleted. */
 const PURGE_INTERVAL_MS = 60_000;
 
-export interface RelayServerOptions {
-  hostname: string;
-  port: number;
-  dataDir: string;
-}
+export type RelayServerOptions = (
+  | { hostname: string; port: number; unix?: undefined }
+  /** A Unix socket. Its folder decides who can connect; a stale socket file there is replaced. */
+  | { unix: string; hostname?: undefined; port?: undefined }
+) &
+  (
+    | { invites?: true; /** Where the invite store lives. */ dataDir: string }
+    /** Serves no invites: every invite request gets 403 `invites_disabled`. */
+    | { invites: false; dataDir?: undefined }
+  );
 
 interface WsData {
   threadId: string;
@@ -39,14 +45,17 @@ function serverPipe(ws: ServerWebSocket<WsData>): Pipe {
 }
 
 export function startRelayServer(opts: RelayServerOptions) {
-  mkdirSync(opts.dataDir, { recursive: true, mode: 0o700 });
-  const invites = new SqliteInviteStore(join(opts.dataDir, "invites.db"));
+  let invites: SqliteInviteStore | null = null;
+  if (opts.invites !== false) {
+    mkdirSync(opts.dataDir, { recursive: true, mode: 0o700 });
+    invites = new SqliteInviteStore(join(opts.dataDir, "invites.db"));
+  }
   const hub = new RelayHub();
-  const purge = setInterval(() => invites.purge(Date.now()), PURGE_INTERVAL_MS);
+  const purge = invites && setInterval(() => invites.purge(Date.now()), PURGE_INTERVAL_MS);
+  if (opts.unix) rmSync(opts.unix, { force: true });
 
   const server = Bun.serve<WsData, never>({
-    hostname: opts.hostname,
-    port: opts.port,
+    ...(opts.unix ? { unix: opts.unix } : { hostname: opts.hostname, port: opts.port }),
     async fetch(req, srv) {
       const r = await handleRequest(req, invites);
       if (r instanceof Response) return r;
@@ -68,9 +77,10 @@ export function startRelayServer(opts: RelayServerOptions) {
     async stop() {
       if (stopped) return;
       stopped = true;
-      clearInterval(purge);
+      if (purge) clearInterval(purge);
       await server.stop(true);
-      invites.close();
+      invites?.close();
+      if (opts.unix) rmSync(opts.unix, { force: true });
     },
   };
 }

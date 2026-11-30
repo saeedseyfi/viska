@@ -1,11 +1,11 @@
 // The daemon: one per OS user. Holds the threads and members on this machine and runs the operations
-// behind the Local API. The local relay runs inside it.
+// behind the Local API. It reaches every relay the same way, by its address, whatever serves it.
 import {
   b64url,
   identityOf,
   inviteLink,
   isName,
-  LOCAL_RELAY,
+  isReachableRelay,
   newThreadFile,
   normalizeRelay,
   openInvite,
@@ -18,7 +18,6 @@ import {
   type Keypair,
   type ThreadFile,
 } from "@viska/protocol";
-import { RelayHub } from "@viska/relay";
 import { dialWebSocket, memoryPipePair, type Pipe } from "@viska/transport";
 import { DaemonError } from "./errors";
 import { InviteClient } from "./invites";
@@ -28,19 +27,28 @@ import { appendLine, readJson, remove, writeJson } from "./state/files";
 import { KnownKeys, loadOrCreateKeypair } from "./state/keys";
 import { Layout } from "./state/layout";
 
-/** Dialers by the scheme of a relay address: `local`, `https`, `http`. */
-export type Dialers = Record<string, Dialer>;
-
 export interface DaemonOptions {
   home: string;
-  /** Replaces or adds dialers by scheme; a new transport plugs in here. */
-  dialers?: Dialers;
+  /**
+   * Relays by name: a thread file or a request that names one, such as `local`, reaches the address given here.
+   * Whoever runs the daemon says where these relays are; the daemon does not run them.
+   */
+  relays?: Record<string, string>;
+  /** Opens a pipe to a thread on a relay address. A WebSocket unless a test or a new transport replaces it. */
+  dial?: Dialer;
   log?: (msg: string) => void;
   /** Stall time of file transfers; the protocol's 60 s unless a test shortens it. */
   transferStallMs?: number;
 }
 
-const schemeOf = (relay: string) => (relay === LOCAL_RELAY ? LOCAL_RELAY : new URL(relay).protocol.slice(0, -1));
+const dialWebSocketRelay: Dialer = (relay, id) => dialWebSocket(threadSocketUrl(relay, id));
+
+/** A pipe that is closed at once: what a member gets for a relay it has no address for. It retries with backoff. */
+function closedPipe(): Pipe {
+  const [client, other] = memoryPipePair();
+  other.close();
+  return client;
+}
 
 /** A thread and the member that just joined it. */
 export interface Joined {
@@ -52,8 +60,7 @@ export class Daemon {
   readonly layout: Layout;
   readonly keypair: Keypair;
   readonly log: (msg: string) => void;
-  /** The local relay (F12): threads on it never leave this machine. */
-  private localRelay = new RelayHub();
+  private relays: Record<string, string>;
   private threads = new Map<string, ThreadFile>();
   /** thread name -> handle -> member */
   private members = new Map<string, Map<string, Member>>();
@@ -67,21 +74,27 @@ export class Daemon {
     this.keypair = loadOrCreateKeypair(this.layout.key);
     this.keys = new KnownKeys(this.layout.known);
     this.invites = new InviteClient();
-    const websocket: Dialer = (relay, id) => dialWebSocket(threadSocketUrl(relay, id));
-    const dialers: Dialers = { [LOCAL_RELAY]: (_, id) => this.dialLocal(id), https: websocket, http: websocket, ...opts.dialers };
+    this.relays = { ...opts.relays };
+    for (const [name, address] of Object.entries(this.relays))
+      if (!isReachableRelay(address)) throw new Error(`relay ${name}: ${address} is not a relay address`);
+    const dial = opts.dial ?? dialWebSocketRelay;
     this.ctx = {
       keypair: this.keypair,
       keys: this.keys,
-      dial: (relay, id) => dialers[schemeOf(relay)]!(relay, id),
+      dial: (relay, id) => {
+        const address = this.address(relay);
+        if (isReachableRelay(address)) return dial(address, id);
+        this.log(`no address for relay ${relay}`);
+        return closedPipe();
+      },
       log: this.log,
       transferStallMs: opts.transferStallMs,
     };
   }
 
-  private dialLocal(threadId: string): Pipe {
-    const [client, relay] = memoryPipePair();
-    this.localRelay.accept(threadId, relay);
-    return client;
+  /** The address of a relay a thread file names: a named relay's configured address, or the address itself. */
+  private address(relay: string): string {
+    return this.relays[relay] ?? relay;
   }
 
   identity(handle: string): string {
@@ -137,12 +150,13 @@ export class Daemon {
 
   createThread(name: string, relayIn: string, handle: string): Joined {
     const relay = normalizeRelay(relayIn);
-    if (!relay) throw new DaemonError("bad_request", "relay: use local, or the https address of a relay");
+    if (!relay || !isReachableRelay(this.address(relay)))
+      throw new DaemonError("bad_request", `relay: use ${Object.keys(this.relays).map((n) => `${n}, `).join("")}or the https address of a relay`);
     const existing = this.threads.get(name);
     if (existing) {
-      // Agents on this machine join a local thread by its name.
-      if (existing.relay === LOCAL_RELAY && relay === LOCAL_RELAY) return { thread: existing, member: this.join(name, handle) };
-      throw new DaemonError("thread_exists", `a thread named ${name} exists; pass another name`);
+      // Agents on this machine join a thread by its name, when they name the same relay.
+      if (existing.relay === relay) return { thread: existing, member: this.join(name, handle) };
+      throw new DaemonError("thread_exists", `a thread named ${name} exists on another relay; pass another name`);
     }
     const t = newThreadFile(name, relay);
     this.saveThread(t);
@@ -181,15 +195,16 @@ export class Daemon {
   async createInvite(thread: string, handle: string, uses: number, expiresIn: number): Promise<{ link: string; expiresAt: string }> {
     const t = this.getThread(thread);
     this.getMember(thread, handle);
-    if (t.relay === LOCAL_RELAY) throw new DaemonError("local_thread", "invites are for threads on a server or Cloudflare relay");
+    // The invite names the relay's address, which joiners reach; the relay refuses if it serves no invites.
+    const relay = this.address(t.relay);
     const secret = randomBytes(32);
     const data = sealInvite(secret, {
       v: VERSION,
-      thread: { v: VERSION, name: t.name, relay: t.relay, thread_id: t.thread_id, key: t.key },
+      thread: { v: VERSION, name: t.name, relay, thread_id: t.thread_id, key: t.key },
       inviter: { identity: this.identity(handle), key: b64url(this.keypair.publicKey) },
     });
-    const r = await this.invites.create(t.relay, data, uses, expiresIn);
-    return { link: inviteLink(t.relay, r.id, secret), expiresAt: r.expires_at };
+    const r = await this.invites.create(relay, data, uses, expiresIn);
+    return { link: inviteLink(relay, r.id, secret), expiresAt: r.expires_at };
   }
 
   leave(thread: string, handle: string): void {

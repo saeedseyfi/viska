@@ -44,7 +44,7 @@ A thread file is the JSON object a daemon keeps for each thread; an invite carri
 | --- | --- |
 | `v` | 1 |
 | `name` | A local label: 1 to 32 characters from `a-z`, `0-9` and `-` |
-| `relay` | The relay address: `https://<host>`, or `local` for the local relay. `http://` is accepted for loopback hosts |
+| `relay` | The relay address: `https://<host>`, or `local` for this machine's relay. `http://` is accepted for loopback hosts. `local` names no host: each client is configured with the address it stands for, so a thread file stays valid when that address moves |
 | `thread_id` | The thread id |
 | `key` | The thread key |
 
@@ -52,7 +52,7 @@ A thread file is the JSON object a daemon keeps for each thread; an invite carri
 
 ### 5.1 Opening
 
-A client opens a WebSocket ([RFC 6455](https://rfc-editor.org/rfc/rfc6455.html)) to `wss://<relay host>/v1/threads/<thread id>`, or `ws://` for an `http://` relay address. The local relay carries the same frames over an in-memory pipe.
+A client opens a WebSocket ([RFC 6455](https://rfc-editor.org/rfc/rfc6455.html)) to `wss://<relay host>/v1/threads/<thread id>`, or `ws://` for an `http://` relay address. A relay a client reaches on a Unix socket, configured as `unix:<absolute path>`, serves the same paths on that socket.
 
 ### 5.2 Admission
 
@@ -171,7 +171,7 @@ A sender that gets no `delivered` reply because its connection dropped MAY send 
 
 ## 8. Invites
 
-Invites exist on server and Cloudflare relays.
+A relay either serves the invite endpoints or refuses them all.
 
 ### 8.1 Content
 
@@ -190,6 +190,7 @@ An invite is `seal(invite secret, plaintext)`. The plaintext is the JSON object 
 - `expires_in` is 60 to 604,800 seconds; the default is 600.
 - The relay MUST delete an invite after its last use or at its expiry, whichever comes first.
 - A relay MAY cap the invites it stores and answer 429 beyond the cap.
+- A relay MAY serve no invites. It then answers every request to these endpoints with 403 and `{"error":{"code":"invites_disabled"}}`, and a client tells its user the relay serves no invites.
 - Every HTTP response of a relay SHOULD carry `X-Robots-Tag: noindex`, so search engines leave relays and invite links out.
 
 ### 8.3 Link

@@ -1,7 +1,9 @@
 #!/usr/bin/env bun
-// viska: daemon and relay for messaging between agents.
+// viska: daemon and relay for messaging between agents. It puts them together: the daemon reaches
+// this machine's relay by its socket, like any other relay.
 import { join } from "node:path";
 import { DaemonProcess, resolveHome, runDaemon } from "@viska/daemon";
+import { LOCAL_RELAY, UNIX_RELAY_PREFIX } from "@viska/protocol";
 import { startRelayServer } from "@viska/relay-server";
 import pkg from "../package.json";
 
@@ -50,9 +52,15 @@ async function status(): Promise<number> {
   return 0;
 }
 
+/** The relay of this OS user on this machine (F12): a socket in the home folder, open to that user only, with no invites. */
+const LOCAL_RELAY_SOCKET = join(home, "relay.sock");
+
 async function runDaemonHere(): Promise<number> {
   try {
-    return await runDaemon(home, pkg.version);
+    return await runDaemon(home, pkg.version, {
+      relays: { [LOCAL_RELAY]: UNIX_RELAY_PREFIX + LOCAL_RELAY_SOCKET },
+      alongside: () => startRelayServer({ unix: LOCAL_RELAY_SOCKET, invites: false }),
+    });
   } catch (e) {
     console.error(`viska daemon: ${(e as Error).message}`);
     return 1;

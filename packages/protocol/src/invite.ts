@@ -39,6 +39,8 @@ export function openInvite(secret: Uint8Array, data: Uint8Array): InvitePlaintex
 // ---- Relay endpoints (8.2) ----
 
 export const INVITES_PATH = "/v1/invites";
+/** The error code of a relay that serves no invites, with status 403, on every invite path (8.2). */
+export const INVITES_DISABLED = "invites_disabled";
 export const invitePath = (id: string) => `${INVITES_PATH}/${id}`;
 export const INVITE_PATH_RE = new RegExp(`^${INVITES_PATH}/(${ID_PATTERN})$`);
 

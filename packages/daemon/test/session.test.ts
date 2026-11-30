@@ -34,7 +34,7 @@ function lossyDial(hub: RelayHub) {
 
 test("a message cut off by a drop is resent after reconnecting and received once", async () => {
   const lossy = lossyDial(new RelayHub());
-  const d = testDaemon(undefined, { dialers: { https: lossy } });
+  const d = testDaemon(undefined, { dial: lossy });
   try {
     await d.api.post("/v1/threads", { name: "t", relay: "https://lossy.example", handle: "a" });
     const b = (await d.api.post("/v1/threads/t/members", { handle: "b" })).body.identity;

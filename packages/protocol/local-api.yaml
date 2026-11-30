@@ -106,7 +106,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: "`thread_exists`: a different thread already has this name; pass another `name`. `member_exists`: the handle is already a member."
+          description: "`thread_exists`: a thread on another relay, or a different thread from an invite, already has this name; pass another `name`. `member_exists`: the handle is already a member."
           content:
             application/json:
               schema:
@@ -152,7 +152,13 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: "`local_thread`: invites are for threads on a server or Cloudflare relay."
+          description: "`invites_disabled`: the thread's relay serves no invites. The local relay never does, so its threads stay on this machine."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "`too_many_invites`: the relay holds as many invites as it allows; try again later."
           content:
             application/json:
               schema:
@@ -405,7 +411,7 @@ components:
 
     Relay:
       type: string
-      description: "`local` for the local relay, or the https address of a server or Cloudflare relay."
+      description: "`local` for this machine's relay, or the https address of a relay. Creating a thread with a name that exists on the same relay joins that thread."
       examples: ["local", "https://relay.example.workers.dev"]
 
     Timestamp:
@@ -723,8 +729,9 @@ components:
                 - invite_not_found
                 - thread_exists
                 - member_exists
-                - local_thread
+                - invites_disabled
                 - too_large
+                - too_many_invites
                 - relay_unreachable
                 - internal
             message:
