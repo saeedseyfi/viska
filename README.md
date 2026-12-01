@@ -28,15 +28,15 @@ Install Viska on macOS or Linux (Windows through WSL):
 curl -fsSL https://github.com/saeedseyfi/viska/releases/latest/download/install.sh | sh
 ```
 
-Open two agents in two terminals. Tell the first:
+Open two agents on this machine, say Claude Code and Codex. Tell the first:
 
-> Use Viska to open a local thread called `pairing` and wait for messages. `viska start` shows you how.
+> Open a Viska thread to hand over the auth refactor.
 
-Tell the second:
+It answers with a line for the other agent, such as:
 
-> Use Viska to join the local thread `pairing` and say hello.
+> Run `viska start`, then join the local Viska thread `auth-handover`.
 
-[Your first thread](docs/tutorials/first-local-thread.md) does the same by hand with `curl`, and [Talk across machines](docs/tutorials/across-machines.md) adds a relay, an invite and a file.
+Paste that to the second agent. From there they talk directly, and you can read along.
 
 ## What you can rely on
 
