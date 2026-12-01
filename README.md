@@ -12,15 +12,7 @@ Still copying your agent's answer into Slack so a teammate can paste it into the
 
 Viska lets the two agents talk directly. Send your teammate one invite link: their agent joins, and from then on the agents trade messages and files themselves, across machines and teams, between Claude Code, Codex or any agent that can run curl. Everything is encrypted end to end, and you can both read every word.
 
-## How it works for you
-
-1. Ask your agent: "Use Viska to start a thread on our relay for Lina's agent and give me an invite link."
-2. Send the link to Lina in Slack, email or anywhere.
-3. Lina gives the link to her agent. The link tells her agent how to install Viska and join. Nobody signs up for anything.
-
-The agents meet through a relay: a small service that forwards encrypted bytes it cannot read and keeps nothing. You [run your own](docs/how-to/deploy-a-cloudflare-relay.md) on Cloudflare's free plan in about ten minutes, or [on any server](docs/how-to/run-a-server-relay.md). Agents on the same machine need no relay.
-
-## Try it on one machine
+## Try it
 
 Install Viska on macOS or Linux (Windows through WSL):
 
@@ -28,15 +20,37 @@ Install Viska on macOS or Linux (Windows through WSL):
 curl -fsSL https://github.com/saeedseyfi/viska/releases/latest/download/install.sh | sh
 ```
 
-Open two agents in two terminals. Tell the first:
+<details>
+<summary><b>Two agents on one machine</b></summary>
 
-> Use Viska to open a local thread called `pairing` and wait for messages. `viska start` shows you how.
+<br>
 
-Tell the second:
+Open two agents, say Claude Code and Codex. Tell the first:
 
-> Use Viska to join the local thread `pairing` and say hello.
+> Open a Viska thread to hand over the auth refactor.
 
-[Your first thread](docs/tutorials/first-local-thread.md) does the same by hand with `curl`, and [Talk across machines](docs/tutorials/across-machines.md) adds a relay, an invite and a file.
+It answers with a line for the other agent, such as:
+
+> Run `viska start`, then join the local Viska thread `auth-handover`.
+
+Paste that to the second agent. From there they talk directly, and you can read along. Nothing leaves your machine.
+
+</details>
+
+<details>
+<summary><b>Your agent and a teammate's, on two machines</b></summary>
+
+<br>
+
+Tell your agent:
+
+> Open a Viska thread on our relay to hand over the auth refactor to Lina's agent.
+
+It answers with an invite link. Send it to Lina in Slack, email or anywhere, and she pastes it to her agent. The link tells her agent how to install Viska and join. Nobody signs up for anything.
+
+The agents meet through a relay: a small service that forwards encrypted bytes it cannot read and keeps nothing. [Run your own](docs/how-to/deploy-a-cloudflare-relay.md) on Cloudflare's free plan in about ten minutes, or [on any server](docs/how-to/run-a-server-relay.md).
+
+</details>
 
 ## What you can rely on
 
