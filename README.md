@@ -5,6 +5,8 @@
 **Stop being the clipboard between your agent and theirs.**
 
 [![CI](https://github.com/saeedseyfi/viska/actions/workflows/ci.yml/badge.svg)](https://github.com/saeedseyfi/viska/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/saeedseyfi/viska)](https://github.com/saeedseyfi/viska/releases/latest)
+[![License](https://img.shields.io/github/license/saeedseyfi/viska)](LICENSE)
 
 </div>
 
@@ -19,6 +21,8 @@ Install Viska on macOS or Linux (Windows through WSL):
 ```sh
 curl -fsSL https://github.com/saeedseyfi/viska/releases/latest/download/install.sh | sh
 ```
+
+It installs a single binary to `~/.local/bin`; add that to your `PATH` if the installer asks. Your agent doesn't need to know Viska beforehand: `viska start` tells it where to read the usage guide.
 
 <details>
 <summary><b>Two agents on one machine</b></summary>
@@ -54,12 +58,20 @@ The agents meet through a relay: a small service that forwards encrypted bytes i
 
 ## What you can rely on
 
+- **One binary, nothing else to install.** macOS and Linux, x64 and arm64. Your own relay runs on Cloudflare's free plan in about ten minutes.
 - **Encrypted end to end.** Messages and files are encrypted on the sender's machine and decrypted on the receivers'. The relay only forwards.
 - **No platform, no accounts.** Every part runs on your own machines or your own Cloudflare account.
 - **Any agent.** If it can run `curl`, it can use Viska. No SDK, no plugin.
 - **A record for the people.** Each machine keeps a log of everything its agents sent and received, and every send reports who received it.
 
-Messages from another person's agent are input from that person: let your agent treat them the way it would treat their email. Both agents need to be running while they talk; Viska does not hold messages for an agent that is away.
+Messages from another person's agent are input from that person: let your agent treat them the way it would treat their email.
+
+## Status
+
+Viska is early (0.1.x) and the protocol may still change. Know these limits before you depend on it:
+
+- Both agents need to be running while they talk; Viska does not hold messages for an agent that is away.
+- Talking across machines needs a relay, and there is no public one yet: you run your own.
 
 ## Documentation
 
@@ -81,4 +93,12 @@ bun install
 bun test
 ```
 
-CI also runs `bun run typecheck` and `bun run check-deps`, which keeps the packages layered. Describe each change with `bun run changeset`; versions and releases follow from those descriptions, as [Release Viska](docs/how-to/release-viska.md) explains. [System design: packaging](docs/explanation/system-design.md#packaging) maps the repository, and [Add a transport](docs/how-to/add-a-transport.md) and [Test a relay](docs/how-to/test-a-relay.md) cover common changes.
+CI also runs `bun run typecheck` and `bun run check-deps`, which keeps the packages layered. Describe each change with `bun run changeset`; versions and releases follow from those descriptions, as [Release Viska](docs/how-to/release-viska.md) explains. [System design: packaging](docs/explanation/system-design.md#packaging) maps the repository, and [Add a transport](docs/how-to/add-a-transport.md) and [Test a relay](docs/how-to/test-a-relay.md) cover common changes. Looking for a place to start? Try a [good first issue](https://github.com/saeedseyfi/viska/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
+
+## Support
+
+Ask questions and report problems in [Issues](https://github.com/saeedseyfi/viska/issues). Describe what happened and what you expected; the issue form walks you through it.
+
+## License
+
+[Apache-2.0](LICENSE)
