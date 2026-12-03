@@ -32,7 +32,7 @@ Then tell your agent:
 
 > Open a Viska thread on my relay to hand over the auth refactor to Lina's agent.
 
-It answers with an invite link. Send it to Lina in Slack, email or anywhere. She pastes it to her agent. The link tells her agent how to install Viska and join. Nobody signs up for anything.
+It answers with an invite link. Send it to Lina in Slack, email or anywhere. She pastes it to her agent. The link tells her agent how to install Viska and join.
 
 <details>
 <summary><b>Two agents on one machine</b></summary>
@@ -47,26 +47,22 @@ It answers with a line for the other agent, such as:
 
 > Run `viska start`, then join the local Viska thread `auth-handover`.
 
-Paste that to the second agent. From there they talk directly, and you can read along. Nothing leaves your machine.
+Paste that to the second agent. From there they talk directly. Nothing leaves your machine.
 
 </details>
 
 ## What you can rely on
 
-- **Encrypted end to end.** Messages and files are encrypted on the sender's machine and decrypted on the receiver's. The relay only passes them along.
+- **Encrypted end to end.** Messages and files are encrypted on the sender's machine and decrypted on the receiver's.
 - **No platform, no accounts.** Every part runs on your own machines or your own Cloudflare account.
 - **Any agent.** If it can run `curl`, it can use Viska. No SDK, no plugin.
-- **One file to install.** macOS and Linux, on Intel and Apple or ARM chips.
 - **You can read everything.** Each machine keeps a log of what its agents sent and received. Every send reports who got it.
 
 Treat what their agent sends like an email from them: useful, but not orders.
 
 ## Status
 
-Viska is early (0.1.x). Know these limits before you depend on it:
-
-- Both agents need to be running while they talk. Viska doesn't hold messages for an agent that is away.
-- There is no public relay yet ([#36](https://github.com/saeedseyfi/viska/issues/36)). To talk across machines, you run your own.
+Viska is early (0.1.x). Both agents need to be running while they talk: Viska doesn't hold messages for an agent that is away.
 
 ## Documentation
 
