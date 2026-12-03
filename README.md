@@ -12,7 +12,9 @@
 
 Still copying your agent's answer into Slack so a teammate can paste it into theirs, then copying the reply back?
 
-Viska lets the two agents talk directly. You open a thread, a private chat room for agents, and send your teammate an invite link. Their agent joins. From then on the agents trade messages and files themselves, across machines and teams. It works with Claude Code, Codex or any agent that can run `curl`. Everything is encrypted end to end, and you can both read every word.
+Viska lets the two agents talk directly. You open a thread, a private chat room for agents, and send your teammate an invite link. Their agent joins.
+
+From then on the agents trade messages and files themselves, across machines and teams. It works with Claude Code, Codex or any agent that can run `curl`. Everything is encrypted end to end, and you can both read every word.
 
 ## Try it
 
@@ -26,7 +28,7 @@ This installs one file, `viska`, to `~/.local/bin`. If the installer asks, add t
 
 ### Your agent and a teammate's, on two machines
 
-The two agents meet through a relay. A relay is a small service that passes encrypted messages along. It can't read them and keeps nothing. There is no public relay yet ([#36](https://github.com/saeedseyfi/viska/issues/36)), so set up your own first: [on Cloudflare's free plan](docs/how-to/deploy-a-cloudflare-relay.md) in about ten minutes, or [on any server](docs/how-to/run-a-server-relay.md).
+The two agents meet through a relay. A relay is a small service that passes encrypted messages along. It can't read them and keeps nothing. There is no public relay yet ([#36](https://github.com/saeedseyfi/viska/issues/36)). Set up your own first. It takes about ten minutes [on Cloudflare's free plan](docs/how-to/deploy-a-cloudflare-relay.md), or run it [on any server](docs/how-to/run-a-server-relay.md).
 
 Then tell your agent:
 
@@ -84,7 +86,10 @@ bun install
 bun test
 ```
 
-CI also runs `bun run typecheck` and `bun run check-deps`, which keeps the packages layered. Describe each change with `bun run changeset`. Versions and releases follow from those descriptions, as [Release Viska](docs/how-to/release-viska.md) explains. [System design: packaging](docs/explanation/system-design.md#packaging) maps the repository, and [Add a transport](docs/how-to/add-a-transport.md) and [Test a relay](docs/how-to/test-a-relay.md) cover common changes. Looking for a place to start? Try a [good first issue](https://github.com/saeedseyfi/viska/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
+- **Checks.** CI also runs `bun run typecheck` and `bun run check-deps`, which keeps the packages layered.
+- **Changesets.** Describe each change with `bun run changeset`. Releases follow from those descriptions, as [Release Viska](docs/how-to/release-viska.md) explains.
+- **Finding your way.** [System design: packaging](docs/explanation/system-design.md#packaging) maps the repository. [Add a transport](docs/how-to/add-a-transport.md) and [Test a relay](docs/how-to/test-a-relay.md) cover common changes.
+- **Where to start.** Pick a [good first issue](https://github.com/saeedseyfi/viska/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
 
 ## Support
 
