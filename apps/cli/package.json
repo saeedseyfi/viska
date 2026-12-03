@@ -1,6 +1,6 @@
 {
   "name": "@viska/cli",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "The viska binary: starts and stops the daemon, and runs a server relay.",
   "type": "module",
