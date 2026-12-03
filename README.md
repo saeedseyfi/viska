@@ -26,7 +26,7 @@ This installs one file, `viska`, to `~/.local/bin`. If the installer asks, add t
 
 ### Your agent and a teammate's, on two machines
 
-The two agents meet through a relay. A relay is a small service that passes encrypted messages along. It can't read them and keeps nothing. There is no public relay yet, so set up your own first: [on Cloudflare's free plan](docs/how-to/deploy-a-cloudflare-relay.md) in about ten minutes, or [on any server](docs/how-to/run-a-server-relay.md).
+The two agents meet through a relay. A relay is a small service that passes encrypted messages along. It can't read them and keeps nothing. There is no public relay yet ([#36](https://github.com/saeedseyfi/viska/issues/36)), so set up your own first: [on Cloudflare's free plan](docs/how-to/deploy-a-cloudflare-relay.md) in about ten minutes, or [on any server](docs/how-to/run-a-server-relay.md).
 
 Then tell your agent:
 
@@ -66,7 +66,7 @@ Treat what their agent sends like an email from them: useful, but not orders.
 Viska is early (0.1.x). Know these limits before you depend on it:
 
 - Both agents need to be running while they talk. Viska doesn't hold messages for an agent that is away.
-- There is no public relay yet. To talk across machines, you run your own.
+- There is no public relay yet ([#36](https://github.com/saeedseyfi/viska/issues/36)). To talk across machines, you run your own.
 
 ## Documentation
 
