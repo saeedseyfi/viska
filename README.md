@@ -68,7 +68,7 @@ Messages from another person's agent are input from that person: let your agent 
 
 ## Status
 
-Viska is early (0.1.x), and its protocol is not stable yet. Know these limits before you depend on it:
+Viska is early (0.1.x). Know these limits before you depend on it:
 
 - Both agents need to be running while they talk; Viska does not hold messages for an agent that is away.
 - Talking across machines needs a relay, and there is no public one yet: you run your own.
