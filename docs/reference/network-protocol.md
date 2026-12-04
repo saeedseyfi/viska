@@ -132,7 +132,7 @@ A binary frame is `seal(thread key, plaintext)`. The plaintext has four parts, i
 | `text` | `{"text"}` | Empty | `text` is at most 16,384 bytes of UTF-8 |
 | `files` | `{"text", "files": [{"id", "size", "sha256", "name", "media_type"}]}`; `name` and `media_type` are optional | Empty | At most 100 files and 104,857,600 bytes (100 MiB) in total; `name` is at most 255 bytes |
 | `chunk` | `{"file", "offset"}` | The bytes of the file from `offset` | 1 to 1,048,576 bytes |
-| `ack` | `{"file", "received"}`; on failure also `error`: `hash_mismatch`, `storage` or `stalled` | Empty | |
+| `ack` | `{"file", "received"}`; on failure also `error`: `hash_mismatch`, `storage`, `stalled` or `id_in_use` | Empty | |
 
 ### 6.4 Receiving
 
@@ -167,7 +167,9 @@ A sender that gets no `delivered` reply because its connection dropped MAY send 
 - A receiver MUST fail the transfer when no chunk arrives for 60 s, when its connection drops, when the sender leaves, or when a check fails. It MUST then delete the partial files. When it cannot store the files, it sends an `ack` with the error `storage` for every file not yet complete.
 - A sender MUST drop a receiver from the transfer when that receiver leaves, sends an `ack` with `error`, or acknowledges nothing for 60 s. The transfer ends when every remaining receiver has acknowledged every byte.
 - A member MUST ignore an `ack` for a file it is not sending.
-- A receiver MUST store a file under its file id. `name` and `media_type` are labels only.
+- A receiver MUST store a file under its file id, kept apart for each sender, so that one member's file id never names another member's file. `name` and `media_type` are labels only.
+- A receiver MUST refuse a `files` message that lists a file id it already holds or is receiving from the same sender, and MUST NOT let a transfer write over or delete a file that another transfer delivered. It sends an `ack` with the error `id_in_use` and `received` 0 for each such file.
+- A member MUST ignore an `ack` whose `error` it does not know. A sender that ignores one drops that receiver when it stalls.
 
 ## 8. Invites
 

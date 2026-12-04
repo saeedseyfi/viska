@@ -684,7 +684,7 @@ components:
           $ref: "#/components/schemas/Identity"
         reason:
           type: string
-          enum: [stalled, sender_left, connection_lost, hash_mismatch, storage]
+          enum: [stalled, sender_left, connection_lost, hash_mismatch, storage, id_in_use]
 
     Transfer:
       type: object

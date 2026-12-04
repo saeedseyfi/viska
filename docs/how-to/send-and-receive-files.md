@@ -23,7 +23,7 @@ Each file shows `size` and the bytes `received` so far, updated at least once a 
 
 ## Receive
 
-The message appears in the inbox once every file has arrived and passed its hash check. Each file has a `path` under `~/.viska/members/<thread>/<handle>/files/`. Files stay there until the member leaves the thread; copy the ones to keep. `name` is the sender's label, not a path.
+The message appears in the inbox once every file has arrived and passed its hash check. Each file has a `path` under `~/.viska/members/<thread>/<handle>/files/<sender>/`, named by file id. Files stay there until the member leaves the thread; copy the ones to keep. `name` is the sender's label, not a path.
 
 ## When a transfer fails
 
@@ -36,5 +36,6 @@ The receiver's inbox gets a `transfer_failed` item instead of the message, and d
 | `connection_lost` | The receiver's own connection dropped |
 | `hash_mismatch` | A file did not match its hash |
 | `storage` | The receiver could not write the file |
+| `id_in_use` | The sender reused a file id it had already sent; the files message was refused |
 
 The sender sees the failed receiver missing from `received_by`. To retry, send the message again.

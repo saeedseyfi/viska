@@ -1,6 +1,6 @@
 // File transfer, receiving side: a daemon receives from a scripted sender (protocol section 7).
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHUNK_SIZE, type ThreadFile } from "@viska/protocol";
 import { cleanup, dropConnection, Layout, readThreadFile, sleep, STALL_MS, testDaemon, testRelay, until, type TestDaemon } from "./helpers";
@@ -15,7 +15,11 @@ let sam: ScriptedPeer;
 
 const inbox = async () => (await d.api.get("/v1/threads/t/members/lina/inbox?after=0")).body.items as any[];
 const filesDir = () => new Layout(d.home).member("t", "lina").files;
-const storedFiles = () => (existsSync(filesDir()) ? readdirSync(filesDir()) : []);
+/** Received files go under the sender: `<sender identity>/<file id>`. */
+const storedFiles = () =>
+  existsSync(filesDir())
+    ? readdirSync(filesDir(), { recursive: true, encoding: "utf8" }).filter((p) => statSync(join(filesDir(), p)).isFile())
+    : [];
 const ackBody = (m: { header: { body: unknown } }) => m.header.body as { file: string; received: number; error?: string };
 
 beforeEach(async () => {
@@ -47,9 +51,9 @@ describe("receiving files", () => {
     ]);
     const msg = await until(async () => (await inbox()).find((i) => i.kind === "message"));
     expect(msg).toMatchObject({ id: header.id, from: sam.identity, text: "results" });
-    expect(msg.files).toEqual([{ name: "report.pdf", size: data.length, path: join(filesDir(), entries[0]!.id) }]);
+    expect(msg.files).toEqual([{ name: "report.pdf", size: data.length, path: join(filesDir(), sam.identity, entries[0]!.id) }]);
     expect(Buffer.compare(readFileSync(msg.files[0].path), Buffer.from(data))).toBe(0);
-    expect(storedFiles()).toEqual([entries[0]!.id]);
+    expect(storedFiles()).toEqual([join(sam.identity, entries[0]!.id)]);
   });
 
   test("reports progress while a transfer runs", async () => {
