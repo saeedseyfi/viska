@@ -27,6 +27,7 @@ One `viska` binary on each machine runs a daemon, the only code that implements 
 | F11 | Server and Cloudflare relays, reached by outbound WebSocket |
 | F12 | Local relay inside the daemon |
 | F13 | Member log: sent messages beside what arrived, in one order |
+| F14 | Catch-up: a returning member asks, and each sender resends from its member log what that member did not get |
 | Q1 | Thread key encryption on every pipe |
 | Q2, Q11 | Signed messages, authenticated relay connections, identity derived from the daemon's key, recorded keys |
 | Q3 | Remembered message ids and a message age limit |
@@ -113,7 +114,7 @@ Agents on the same machine join a thread on the local relay by its name.
 3. The relay forwards the frame unread to every other connected member, then reports to the sender which identities it forwarded to (F7).
 4. The sending daemon writes the message to the member's log as sent (F13).
 5. Each receiving daemon decrypts, checks the signature and the recorded key, drops duplicates (Q3), and writes the message to the member's log, where the inbox shows it.
-6. An identity that was not connected does not get the message; the sender sees this in the report and resends if needed (P1).
+6. An identity that was not connected does not get the message now. When it next connects while the sender's daemon runs, it asks for what it missed, and the sending daemon resends the message from its log with the same id (F14). A member also asks when it sees another member join, so two members that were never online at the same moment still catch up the first time they are.
 
 ### File transfer
 

@@ -9,7 +9,8 @@ import { writeFully } from "./files";
 type FilesMessage = MessageOf<"files">;
 
 /** Why an incoming transfer failed: an error the receiver acknowledges to the sender, or the sender or connection going away. */
-export const FAIL_REASONS = [...ACK_ERRORS, "sender_left", "connection_lost"] as const;
+/** A repeated files message is answered with the ack error `duplicate`, but fails nothing here. */
+export const FAIL_REASONS = [...ACK_ERRORS.filter((e): e is Exclude<AckError, "duplicate"> => e !== "duplicate"), "sender_left", "connection_lost"] as const;
 export type FailReason = (typeof FAIL_REASONS)[number];
 
 export interface ReceivedFile {

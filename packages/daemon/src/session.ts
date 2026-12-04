@@ -24,6 +24,8 @@ export interface SessionListener {
   left(identity: string): void;
   /** A binary frame from another member, not yet opened. */
   frame(frame: Uint8Array): void;
+  /** The relay admitted the member, after the joined and left reports of a reconnect. */
+  connected(): void;
   /** An admitted connection ended. */
   disconnected(): void;
 }
@@ -233,6 +235,7 @@ export class Session {
         if (this.pipe === pipe) pipe.close();
       }, PONG_TIMEOUT_MS);
     }, PING_INTERVAL_MS);
+    this.o.listener.connected();
   }
 
   private onClosed() {

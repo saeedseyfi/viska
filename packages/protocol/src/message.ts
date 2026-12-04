@@ -20,8 +20,8 @@ const MSG_DOMAIN = utf8("viska-msg-v1\n");
 export const ID_PATTERN = "[A-Za-z0-9_-]{22}";
 const ID_RE = new RegExp(`^${ID_PATTERN}$`);
 
-const MESSAGE_TYPES = ["text", "files", "chunk", "ack"] as const;
-export const ACK_ERRORS = ["hash_mismatch", "storage", "stalled"] as const;
+const MESSAGE_TYPES = ["text", "files", "chunk", "ack", "sync"] as const;
+export const ACK_ERRORS = ["hash_mismatch", "storage", "stalled", "duplicate"] as const;
 export type AckError = (typeof ACK_ERRORS)[number];
 
 export interface FileEntry {
@@ -36,7 +36,8 @@ export type Body =
   | { type: "text"; body: { text: string } }
   | { type: "files"; body: { text: string; files: FileEntry[] } }
   | { type: "chunk"; body: { file: string; offset: number } }
-  | { type: "ack"; body: { file: string; received: number; error?: AckError } };
+  | { type: "ack"; body: { file: string; received: number; error?: AckError } }
+  | { type: "sync"; body: { since: string } };
 
 export type Header = {
   v: number;
@@ -220,6 +221,10 @@ function parseBody(type: Body["type"], raw: unknown, payload: Uint8Array): Body[
       if (!isId(b.file) || !isUint(b.received)) return null;
       if (b.error !== undefined && !ACK_ERRORS.includes(b.error as AckError)) return null;
       return { file: b.file, received: b.received, ...(b.error !== undefined && { error: b.error as AckError }) };
+    }
+    case "sync": {
+      if (typeof b.since !== "string" || !/Z$/.test(b.since) || !Number.isFinite(Date.parse(b.since))) return null;
+      return { since: b.since };
     }
   }
 }

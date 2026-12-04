@@ -240,7 +240,8 @@ paths:
         Returns when the relay has reported delivery and, with files, when every
         receiver has confirmed every file or dropped out.
         `delivered_to` lists the identities that were connected and got the message.
-        To reach the others, send again when they connect.
+        The others get it when they next connect while this machine's daemon runs,
+        for up to 7 days after it was sent; it arrives in their inbox then.
       requestBody:
         required: true
         content:

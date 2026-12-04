@@ -79,6 +79,18 @@ const headers: [string, Header, Uint8Array][] = [
     },
     new Uint8Array(),
   ],
+  [
+    "sync",
+    {
+      ...base,
+      from: bobId,
+      key: b64url(bob.publicKey),
+      id: b64url(new Uint8Array(16).fill(7)),
+      type: "sync",
+      body: { since: "2026-11-27T09:00:00Z" },
+    },
+    new Uint8Array(),
+  ],
 ];
 const messages = headers.map(([name, header, payload], i) => {
   const signer = header.from === aliceId ? alice : bob;

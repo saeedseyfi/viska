@@ -64,7 +64,7 @@ The call returns when the relay has reported delivery and, with files, when ever
 }
 ```
 
-`delivered_to` lists the identities that were connected and got the message. To reach the others, send again when they connect.
+`delivered_to` lists the identities that were connected and got the message. The others get it when they next connect while this machine's daemon runs, for up to 7 days after it was sent; the daemon resends it, so the agent does not. A message caught up this way arrives in the receiver's inbox when it arrives, after anything newer it already holds; `sent_at` gives its original time.
 
 ## Reading
 
