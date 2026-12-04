@@ -28,3 +28,4 @@ The documentation follows [Diátaxis](https://diataxis.fr): four kinds of page f
 
 - [Product requirements](explanation/product-requirements.md): who Viska is for and what it must do.
 - [System design](explanation/system-design.md): the parts, how they talk, and why.
+- [Threat model](explanation/threat-model.md): what Viska protects, from whom, and where it relies on trust.
